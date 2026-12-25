@@ -4,77 +4,53 @@
 
 package kv
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
 
 func TestKVUnmarshalMalformed(t *testing.T) {
-	tests := []struct {
-		name  string
-		input []byte
+	testCases := []struct {
+		name string
+		have []byte
 	}{
-		{
-
-			name:  "truncated name length varint",
-			input: []byte{0xf0},
-		},
-		{
-
-			name:  "name length beyond buffer",
-			input: []byte{0x10, 'a'},
-		},
-		{
-
-			name:  "name without value",
-			input: []byte{0x01, 'a'},
-		},
-		{
-
-			name:  "truncated string value",
-			input: []byte{0x01, 'a', 0x08, 0x10, 'b'},
-		},
-		{
-
-			name:  "numeric value with no payload",
-			input: []byte{0x01, 'a', 0x02},
-		},
+		{"ShouldRefuseTruncatedNameLength", []byte{0xf0}},
+		{"ShouldRefuseNameLengthBeyondBuffer", []byte{0x10, 'a'}},
+		{"ShouldRefuseNameWithoutValue", []byte{0x01, 'a'}},
+		{"ShouldRefuseTruncatedStringValue", []byte{0x01, 'a', 0x08, 0x10, 'b'}},
+		{"ShouldRefuseNumericValueWithoutPayload", []byte{0x01, 'a', 0x02}},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			k := NewKV()
 
-			err := k.Unmarshal(tc.input)
-			if err == nil {
-				t.Fatalf("expected an error, got nil (decoded %d items)", len(k.Data()))
-			}
+			assert.Error(t, k.Unmarshal(tc.have))
 		})
 	}
 }
 
 func TestKVUnmarshalNBMalformed(t *testing.T) {
-	tests := []struct {
+	testCases := []struct {
 		name  string
+		have  []byte
 		count int
-		input []byte
 	}{
-		{"truncated name length varint", 1, []byte{0xf0}},
-		{"name length beyond buffer", 1, []byte{0x10, 'a'}},
-		{"name without value", 1, []byte{0x01, 'a'}},
-		{"numeric value with no payload", 1, []byte{0x01, 'a', 0x02}},
-		{"fewer pairs than count claims", 3, []byte{0x01, 'a', 0x08, 0x01, 'b'}},
+		{"ShouldRefuseTruncatedNameLength", []byte{0xf0}, 1},
+		{"ShouldRefuseNameLengthBeyondBuffer", []byte{0x10, 'a'}, 1},
+		{"ShouldRefuseNameWithoutValue", []byte{0x01, 'a'}, 1},
+		{"ShouldRefuseNumericValueWithoutPayload", []byte{0x01, 'a', 0x02}, 1},
+		{"ShouldRefuseFewerPairsThanCount", []byte{0x01, 'a', 0x08, 0x01, 'b'}, 3},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			k := NewKV()
 
-			read, err := k.UnmarshalNB(tc.input, tc.count)
-			if err == nil {
-				t.Fatalf("expected an error, got nil (read %d bytes)", read)
-			}
-
-			if read > len(tc.input) {
-				t.Fatalf("reported consuming %d bytes from a %d byte buffer", read, len(tc.input))
-			}
+			read, err := k.UnmarshalNB(tc.have, tc.count)
+			assert.Error(t, err)
+			assert.LessOrEqual(t, read, len(tc.have))
 		})
 	}
 }
