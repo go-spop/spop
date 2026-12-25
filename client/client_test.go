@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/go-spop/spop/frame"
 )
 
@@ -28,14 +31,11 @@ func TestClientInitAcceptsAnAgentHello(t *testing.T) {
 		reply.KV.Add("max-frame-size", uint32(16384))
 		reply.KV.Add("capabilities", "pipelining")
 
-		if _, err := reply.Encode(agent); err != nil {
-			t.Errorf("writing the AGENT-HELLO: %v", err)
-		}
+		_, err := reply.Encode(agent)
+		assert.NoError(t, err)
 	}()
 
-	if err := c.Init(); err != nil {
-		t.Fatalf("Init: %v", err)
-	}
+	require.NoError(t, c.Init())
 
 	<-replied
 }
@@ -46,14 +46,11 @@ func TestClientInitReportsAnUnreadableReply(t *testing.T) {
 	go func() {
 		read(t, agent)
 
-		if _, err := agent.Write([]byte{0x00, 0x00, 0x00, 0x06, 0x65, 0x00, 0x00, 0x00, 0x01, 0xff}); err != nil {
-			t.Errorf("writing the reply: %v", err)
-		}
+		_, err := agent.Write([]byte{0x00, 0x00, 0x00, 0x06, 0x65, 0x00, 0x00, 0x00, 0x01, 0xff})
+		assert.NoError(t, err)
 	}()
 
-	if err := c.Init(); err == nil {
-		t.Fatal("expected an error for an unreadable AGENT-HELLO, got nil")
-	}
+	require.Error(t, c.Init())
 }
 
 func TestClientNotifyReportsAnUnreadableReply(t *testing.T) {
@@ -62,14 +59,11 @@ func TestClientNotifyReportsAnUnreadableReply(t *testing.T) {
 	go func() {
 		read(t, agent)
 
-		if _, err := agent.Write([]byte{0x00, 0x00, 0x00, 0x08, 0x67, 0x00, 0x00, 0x00, 0x01, 0x07, 0x09, 0x7f}); err != nil {
-			t.Errorf("writing the reply: %v", err)
-		}
+		_, err := agent.Write([]byte{0x00, 0x00, 0x00, 0x08, 0x67, 0x00, 0x00, 0x00, 0x01, 0x07, 0x09, 0x7f})
+		assert.NoError(t, err)
 	}()
 
-	if err := c.Notify(); err == nil {
-		t.Fatal("expected an error for an unreadable AGENT-ACK, got nil")
-	}
+	require.Error(t, c.Notify())
 }
 
 func newTestClient(t *testing.T) (Client, net.Conn) {
@@ -82,13 +76,9 @@ func newTestClient(t *testing.T) (Client, net.Conn) {
 		agent.Close()
 	})
 
-	if err := clientConn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatalf("setting the client deadline: %v", err)
-	}
+	require.NoError(t, clientConn.SetDeadline(time.Now().Add(5*time.Second)))
 
-	if err := agent.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatalf("setting the agent deadline: %v", err)
-	}
+	require.NoError(t, agent.SetDeadline(time.Now().Add(5*time.Second)))
 
 	return NewClient(clientConn), agent
 }
@@ -97,7 +87,5 @@ func read(t *testing.T, conn net.Conn) {
 	t.Helper()
 
 	f := frame.NewFrame()
-	if err := f.Read(conn); err != nil {
-		t.Errorf("reading the client's frame: %v", err)
-	}
+	assert.NoError(t, f.Read(conn))
 }
