@@ -107,7 +107,7 @@ func TestResponseError(t *testing.T) {
 	forEachVersion(t, func(t *testing.T, version string) {
 		s := startAgent(t, func(_ context.Context, req *request.Request) {
 			if _, err := req.Messages.GetByName("check-response"); err == nil {
-				req.Actions.SetVar(action.ScopeTransaction, "echo", struct{}{})
+				req.Actions = append(req.Actions, action.NewSetVar(action.ScopeTransaction, "echo", struct{}{}))
 
 				return
 			}
@@ -211,7 +211,7 @@ func TestValuesFromAgent(t *testing.T) {
 
 			if _, err := req.Messages.GetByName("check-request"); err == nil {
 				req.Actions.SetVar(action.ScopeTransaction, "echo", "before")
-				req.Actions.SetVar(action.ScopeTransaction, "echo", <-values)
+				req.Actions = append(req.Actions, action.NewSetVar(action.ScopeTransaction, "echo", <-values))
 			}
 		})
 		h := startHAProxy(t, version, s.addr)
@@ -509,7 +509,7 @@ func answerCounting(t *testing.T, waiting *atomic.Int32) func(context.Context, *
 			waiting.Add(1)
 			time.Sleep(500 * time.Millisecond)
 		case "unsupported":
-			req.Actions.SetVar(action.ScopeTransaction, "echo", struct{}{})
+			req.Actions = append(req.Actions, action.NewSetVar(action.ScopeTransaction, "echo", struct{}{}))
 		case "big":
 			req.Actions.SetVar(action.ScopeTransaction, "echo", strings.Repeat("a", 17000))
 		case "checked":

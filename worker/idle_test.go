@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
@@ -86,8 +87,10 @@ func TestWorkerDoesNotLogItsOwnClose(t *testing.T) {
 		defer close(done)
 
 		Handle(transport.NewConn(server), Config{
-			Handler: func(_ context.Context, r *request.Request) { r.Actions.SetVar(0, "answer", struct{}{}) },
-			Logger:  &log,
+			Handler: func(_ context.Context, r *request.Request) {
+				r.Actions = append(r.Actions, action.NewSetVar(action.ScopeProcess, "answer", struct{}{}))
+			},
+			Logger: &log,
 		})
 	}()
 

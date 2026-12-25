@@ -63,7 +63,7 @@ func TestClientSend(t *testing.T) {
 					cookie, _ := m.KV.Get("cookie")
 					assert.Equal(t, "session=1", cookie)
 
-					req.Actions.SetVar(action.ScopeTransaction, "user", tc.have)
+					req.Actions = append(req.Actions, action.NewSetVar(action.ScopeTransaction, "user", tc.have))
 					req.Actions.UnsetVar(action.ScopeSession, "old")
 				},
 				Logger: logger.NewNop(),

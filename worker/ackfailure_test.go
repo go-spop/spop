@@ -24,7 +24,7 @@ import (
 
 func TestWorkerClosesWhenAnAckCannotBeEncoded(t *testing.T) {
 	conn := startWorkerWith(t, func(_ context.Context, r *request.Request) {
-		r.Actions.SetVar(action.ScopeSession, "answer", struct{}{})
+		r.Actions = append(r.Actions, action.NewSetVar(action.ScopeSession, "answer", struct{}{}))
 	})
 
 	reader := bufio.NewReader(conn)
