@@ -20,18 +20,24 @@ func TestClientMaxFrameSize(t *testing.T) {
 	// Section 3.2.5: the value of the agent must be lower or equal, and is used for all subsequent frames.
 	testCases := []struct {
 		name     string
+		options  []Option
 		agreed   any
 		argument int
 		ack      int
 		init     error
 		expected error
 	}{
-		{"ShouldSendUpToMaximum", uint32(300), 282, 0, nil, nil},
-		{"ShouldNotSendMoreThanMaximum", uint32(300), 283, 0, nil, frame.ErrFrameTooBig},
-		{"ShouldNotReadMoreThanMaximum", uint32(300), 1, 400, nil, frame.ErrFrameTooBig},
-		{"ShouldRefuseMoreThanOffered", uint32(16385), 0, 0, ErrMaxFrameSize, nil},
-		{"ShouldRefuseZero", uint32(0), 0, 0, ErrMaxFrameSize, nil},
-		{"ShouldRefuseOtherType", "300", 0, 0, ErrMaxFrameSize, nil},
+		{"ShouldSendUpToMaximum", nil, uint32(300), 282, 0, nil, nil},
+		{"ShouldNotSendMoreThanMaximum", nil, uint32(300), 283, 0, nil, frame.ErrFrameTooBig},
+		{"ShouldNotReadMoreThanMaximum", nil, uint32(300), 1, 400, nil, frame.ErrFrameTooBig},
+		{"ShouldRefuseMoreThanOffered", nil, uint32(16385), 0, 0, ErrMaxFrameSize, nil},
+		{"ShouldRefuseZero", nil, uint32(0), 0, 0, ErrMaxFrameSize, nil},
+		{"ShouldRefuseOtherType", nil, "300", 0, 0, ErrMaxFrameSize, nil},
+		{"ShouldRefuseOtherInteger", nil, uint64(300), 0, 0, ErrMaxFrameSize, nil},
+		{"ShouldAcceptOtherInteger", []Option{WithAnyInteger()}, uint64(300), 282, 0, nil, nil},
+		{"ShouldKeepToOtherInteger", []Option{WithAnyInteger()}, int64(300), 283, 0, nil, frame.ErrFrameTooBig},
+		{"ShouldRefuseNegativeInteger", []Option{WithAnyInteger()}, int32(-1), 0, 0, ErrMaxFrameSize, nil},
+		{"ShouldRefuseTextAsInteger", []Option{WithAnyInteger()}, "300", 0, 0, ErrMaxFrameSize, nil},
 	}
 
 	for _, tc := range testCases {
@@ -72,7 +78,7 @@ func TestClientMaxFrameSize(t *testing.T) {
 				_, _ = ack.Encode(server)
 			}()
 
-			c := NewClient(conn)
+			c := NewClient(conn, tc.options...)
 			require.ErrorIs(t, c.Init(), tc.init)
 
 			if tc.init != nil {

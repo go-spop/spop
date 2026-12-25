@@ -13,6 +13,7 @@ type hello struct {
 	capabilities string
 	engineID     string
 	healthcheck  bool
+	anyInteger   bool
 }
 
 // WithSupportedVersions sets "supported-versions", which is 2.0 by default.
@@ -41,4 +42,13 @@ func WithEngineID(id string) Option {
 // connection.
 func WithHealthcheck() Option {
 	return func(h *hello) { h.healthcheck = true }
+}
+
+// WithAnyInteger accepts a "max-frame-size" of the agent that is another type of
+// integer than the UINT32 of SPOE section 3.2.5. HAProxy does so too.
+//
+// WARNING: this hides that the agent departs from the specification. Only use it with
+// an agent that is known to need it, such as one made with criteo/haproxy-spoe-go.
+func WithAnyInteger() Option {
+	return func(h *hello) { h.anyInteger = true }
 }

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strconv"
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
@@ -96,6 +97,10 @@ func (c *Client) agree(f *frame.Frame) error {
 	value, _ := f.KV.Get("max-frame-size")
 
 	size, ok := value.(uint32)
+	if !ok && c.hello.anyInteger {
+		size, ok = toUint32(value)
+	}
+
 	if !ok {
 		return fmt.Errorf("%w: it is %v", ErrMaxFrameSize, value)
 	}
@@ -221,4 +226,18 @@ func (c *Client) Stop() error {
 	}
 
 	return nil
+}
+
+func toUint32(value any) (uint32, bool) {
+	// The value is an integer of any type, so its text has no other form than digits
+	// and a sign.
+	switch value.(type) {
+	case int32, int64, uint32, uint64:
+	default:
+		return 0, false
+	}
+
+	n, err := strconv.ParseUint(fmt.Sprint(value), 10, 32)
+
+	return uint32(n), err == nil
 }
