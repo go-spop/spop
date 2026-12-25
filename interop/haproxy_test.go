@@ -109,10 +109,16 @@ func startHAProxy(t *testing.T, version, agentAddr string, options ...func(*hapr
 		require.NoError(t, os.WriteFile(filepath.Join(dir, name), buf.Bytes(), 0o644))
 	}
 
+	return runHAProxy(t, version, dir, config.Port, b)
+}
+
+func runHAProxy(t *testing.T, version, dir string, port int, b *backend) *haproxy {
+	t.Helper()
+
 	h := &haproxy{
 		version: version,
-		name:    fmt.Sprintf("go-spop-interop-%d-%d", os.Getpid(), config.Port),
-		url:     fmt.Sprintf("http://127.0.0.1:%d", config.Port),
+		name:    fmt.Sprintf("go-spop-interop-%d-%d", os.Getpid(), port),
+		url:     fmt.Sprintf("http://127.0.0.1:%d", port),
 		backend: b,
 		client: &http.Client{
 			Timeout:       10 * time.Second,
@@ -121,7 +127,7 @@ func startHAProxy(t *testing.T, version, agentAddr string, options ...func(*hapr
 		},
 	}
 
-	out, err := exec.Command("docker", "run", "--detach", "--network=host", "--name", h.name, "--volume", dir+":/cfg:ro",
+	out, err := exec.Command("docker", "run", "--detach", "--network=host", "--name", h.name, "--volume", dir+":/cfg:ro", "--workdir", "/cfg",
 		"haproxy:"+version, "haproxy", "-W", "-db", "-f", "/cfg/haproxy.cfg").CombinedOutput()
 	require.NoError(t, err, string(out))
 
@@ -201,6 +207,11 @@ func newBackend(t *testing.T) *backend {
 
 		w.Header().Set("X-Backend", "secret")
 		w.Header().Set("X-Internal", "secret")
+
+		if strings.HasPrefix(r.URL.Path, "/a") {
+			w.Header().Set("X-Internal-Host", "secret")
+		}
+
 		_, _ = io.WriteString(w, "backend")
 	}))
 
