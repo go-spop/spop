@@ -7,10 +7,11 @@ package worker
 import (
 	"bufio"
 	"context"
-	"errors"
 	"net"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
@@ -37,13 +38,10 @@ func TestWorkerAckAlwaysReturnsOnItsOwnConnection(t *testing.T) {
 	notify.StreamID = 7
 	notify.FrameID = 9
 
-	if _, err := notify.Encode(first); err != nil {
-		t.Fatalf("writing the NOTIFY: %v", err)
-	}
+	_, err := notify.Encode(first)
+	require.NoError(t, err)
 
-	if err := first.Close(); err != nil {
-		t.Fatalf("closing the first connection: %v", err)
-	}
+	require.NoError(t, first.Close())
 
 	assertNoFrame(t, second, secondReader)
 }
@@ -51,18 +49,15 @@ func TestWorkerAckAlwaysReturnsOnItsOwnConnection(t *testing.T) {
 func assertNoFrame(t *testing.T, conn net.Conn, reader *bufio.Reader) {
 	t.Helper()
 
-	if err := conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond)); err != nil {
-		t.Fatalf("setting the read deadline: %v", err)
-	}
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(200*time.Millisecond)))
 
-	if _, err := reader.ReadByte(); err == nil {
-		t.Fatal("expected nothing to arrive, but a byte did")
-	} else {
-		var netErr net.Error
-		if !errors.As(err, &netErr) || !netErr.Timeout() {
-			t.Fatalf("expected a read timeout, got %v", err)
-		}
-	}
+	_, err := reader.ReadByte()
+	require.Error(t, err)
+
+	var netErr net.Error
+
+	require.ErrorAs(t, err, &netErr)
+	require.True(t, netErr.Timeout(), "expected a read timeout, actual %v", err)
 }
 
 func answerOneNotify(t *testing.T, conn net.Conn, reader *bufio.Reader, streamID, frameID uint64) {
@@ -75,13 +70,10 @@ func answerOneNotify(t *testing.T, conn net.Conn, reader *bufio.Reader, streamID
 	notify.StreamID = streamID
 	notify.FrameID = frameID
 
-	if _, err := notify.Encode(conn); err != nil {
-		t.Fatalf("writing the sync NOTIFY: %v", err)
-	}
+	_, err := notify.Encode(conn)
+	require.NoError(t, err)
 
-	if got := readAgentFrame(t, reader); got.frameType != frame.TypeAgentAck {
-		t.Fatalf("expected an AGENT-ACK for the sync NOTIFY, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentAck, readAgentFrame(t, reader).frameType)
 }
 
 func handshakeAnnouncingAsync(t *testing.T, conn net.Conn, engineID string) *bufio.Reader {
@@ -97,13 +89,10 @@ func handshakeAnnouncingAsync(t *testing.T, conn net.Conn, engineID string) *buf
 	)
 	defer frame.ReleaseFrame(hello)
 
-	if _, err := hello.Encode(conn); err != nil {
-		t.Fatalf("writing the HELLO: %v", err)
-	}
+	_, err := hello.Encode(conn)
+	require.NoError(t, err)
 
-	if got := readAgentFrame(t, reader); got.frameType != frame.TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
 	return reader
 }
