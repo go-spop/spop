@@ -11,6 +11,14 @@ setup: ## Install all the build and lint dependencies
 test: ## Run all the tests
 	echo 'mode: atomic' > coverage.txt && go test -covermode=atomic -coverpkg=./... -coverprofile=coverage.txt -race -timeout=30s ./...
 
+.PHONY: interop
+interop: ## Run the tests with HAProxy, which need docker
+	go test -count=1 -race -tags=interop ./interop
+
+.PHONY: interop-record
+interop-record: ## Replace the fixtures with what HAProxy sends now
+	SPOP_INTEROP_RECORD=1 go test -count=1 -tags=interop -run=TestRecordFixtures ./interop
+
 .PHONY: cover
 cover: test ## Run all the tests and opens the coverage report
 	go tool cover -html=coverage.txt
@@ -22,6 +30,7 @@ fmt: ## Run goimports on all go files
 .PHONY: lint
 lint: ## Run the linters
 	golangci-lint run
+	golangci-lint run --build-tags=interop --disable=gosec ./interop
 	reuse lint --lines
 
 .PHONY: ci
