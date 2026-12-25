@@ -7,12 +7,13 @@ package worker
 import (
 	"bufio"
 	"context"
-	"errors"
 	"io"
 	"net"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/logger"
@@ -24,11 +25,10 @@ func TestWorkerHandshakeTimeoutDisconnects(t *testing.T) {
 	conn := startWorkerTimeouts(t, Timeouts{Handshake: 50 * time.Millisecond})
 	reader := bufio.NewReader(conn)
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), wantStatusCodeTimeout)
+	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeTimeout)
 
-	if _, err := reader.ReadByte(); !errors.Is(err, io.EOF) {
-		t.Fatalf("expected the connection to close after the disconnect, got %v", err)
-	}
+	_, err := reader.ReadByte()
+	require.ErrorIs(t, err, io.EOF)
 }
 
 func TestWorkerIdleTimeoutDisconnects(t *testing.T) {
@@ -38,19 +38,15 @@ func TestWorkerIdleTimeoutDisconnects(t *testing.T) {
 	hello := haproxyHello(t)
 	defer frame.ReleaseFrame(hello)
 
-	if _, err := hello.Encode(conn); err != nil {
-		t.Fatalf("writing the HELLO: %v", err)
-	}
+	_, err := hello.Encode(conn)
+	require.NoError(t, err)
 
-	if got := readAgentFrame(t, reader); got.frameType != frame.TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), wantStatusCodeTimeout)
+	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeTimeout)
 
-	if _, err := reader.ReadByte(); !errors.Is(err, io.EOF) {
-		t.Fatalf("expected the connection to close after the disconnect, got %v", err)
-	}
+	_, err = reader.ReadByte()
+	require.ErrorIs(t, err, io.EOF)
 }
 
 func TestWorkerHandshakeTimeoutDoesNotOutliveTheHandshake(t *testing.T) {
@@ -60,13 +56,10 @@ func TestWorkerHandshakeTimeoutDoesNotOutliveTheHandshake(t *testing.T) {
 	hello := haproxyHello(t)
 	defer frame.ReleaseFrame(hello)
 
-	if _, err := hello.Encode(conn); err != nil {
-		t.Fatalf("writing the HELLO: %v", err)
-	}
+	_, err := hello.Encode(conn)
+	require.NoError(t, err)
 
-	if got := readAgentFrame(t, reader); got.frameType != frame.TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
 	assertStaysOpen(t, conn, reader)
 }
@@ -78,18 +71,13 @@ func TestWorkerZeroIdleTimeoutNeverFires(t *testing.T) {
 	hello := haproxyHello(t)
 	defer frame.ReleaseFrame(hello)
 
-	if _, err := hello.Encode(conn); err != nil {
-		t.Fatalf("writing the HELLO: %v", err)
-	}
+	_, err := hello.Encode(conn)
+	require.NoError(t, err)
 
-	if got := readAgentFrame(t, reader); got.frameType != frame.TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
 	assertStaysOpen(t, conn, reader)
 }
-
-const wantStatusCodeTimeout = uint32(2)
 
 func startWorkerTimeouts(t *testing.T, timeouts Timeouts) net.Conn {
 	t.Helper()
@@ -102,9 +90,7 @@ func startWorkerTimeouts(t *testing.T, timeouts Timeouts) net.Conn {
 		Timeouts: timeouts,
 	})
 
-	if err := client.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatalf("setting the deadline: %v", err)
-	}
+	require.NoError(t, client.SetDeadline(time.Now().Add(5*time.Second)))
 
 	t.Cleanup(func() { client.Close() })
 
@@ -114,25 +100,13 @@ func startWorkerTimeouts(t *testing.T, timeouts Timeouts) net.Conn {
 func assertStaysOpen(t *testing.T, conn net.Conn, reader *bufio.Reader) {
 	t.Helper()
 
-	if err := conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond)); err != nil {
-		t.Fatalf("setting the read deadline: %v", err)
-	}
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(300*time.Millisecond)))
 
 	_, err := reader.ReadByte()
 
-	if errors.Is(err, io.EOF) {
-		t.Fatal("the connection was closed when no timeout should have fired")
-	}
+	require.NotErrorIs(t, err, io.EOF, "the connection was closed when no timeout should have fired")
+	require.Error(t, err, "a frame arrived when no timeout should have fired")
+	require.ErrorIs(t, err, os.ErrDeadlineExceeded)
 
-	if err == nil {
-		t.Fatal("a frame arrived when no timeout should have fired")
-	}
-
-	if !errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatalf("expected the test's own read deadline, got %v", err)
-	}
-
-	if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatalf("restoring the read deadline: %v", err)
-	}
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
 }

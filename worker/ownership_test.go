@@ -10,6 +10,8 @@ import (
 	"net"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/request"
@@ -17,33 +19,30 @@ import (
 )
 
 func TestWorkerDispatchReportsFrameOwnership(t *testing.T) {
-	tests := []struct {
-		name  string
-		ready bool
-		build func(*testing.T, *frame.Frame)
-
-		wantTransferred bool
-		wantDone        bool
-		wantErr         bool
+	testCases := []struct {
+		name        string
+		ready       bool
+		have        func(*frame.Frame)
+		transferred bool
+		done        bool
+		err         bool
 	}{
 		{
-			name:  "notify keeps the frame for its goroutine",
-			ready: true,
-			build: func(_ *testing.T, f *frame.Frame) { f.Type = frame.TypeNotify },
-
-			wantTransferred: true,
+			name:        "ShouldTransferNotify",
+			ready:       true,
+			have:        func(f *frame.Frame) { f.Type = frame.TypeNotify },
+			transferred: true,
 		},
 		{
-			name:  "notify before the handshake is rejected and keeps nothing",
+			name:  "ShouldRefuseNotifyBeforeHandshake",
 			ready: false,
-			build: func(_ *testing.T, f *frame.Frame) { f.Type = frame.TypeNotify },
-
-			wantErr: true,
+			have:  func(f *frame.Frame) { f.Type = frame.TypeNotify },
+			err:   true,
 		},
 		{
-			name:  "a completed handshake keeps nothing",
+			name:  "ShouldNotTransferCompletedHandshake",
 			ready: false,
-			build: func(_ *testing.T, f *frame.Frame) {
+			have: func(f *frame.Frame) {
 				f.Type = frame.TypeHAProxyHello
 				f.KV.Add("supported-versions", "2.0")
 				f.KV.Add("max-frame-size", uint32(16384))
@@ -51,42 +50,38 @@ func TestWorkerDispatchReportsFrameOwnership(t *testing.T) {
 			},
 		},
 		{
-			name:  "a second hello is rejected and keeps nothing",
+			name:  "ShouldRefuseSecondHello",
 			ready: true,
-			build: func(_ *testing.T, f *frame.Frame) { f.Type = frame.TypeHAProxyHello },
-
-			wantErr: true,
+			have:  func(f *frame.Frame) { f.Type = frame.TypeHAProxyHello },
+			err:   true,
 		},
 		{
-			name:  "disconnect before the handshake is rejected and keeps nothing",
+			name:  "ShouldRefuseDisconnectBeforeHandshake",
 			ready: false,
-			build: func(_ *testing.T, f *frame.Frame) { f.Type = frame.TypeHAProxyDisconnect },
-
-			wantErr: true,
+			have:  func(f *frame.Frame) { f.Type = frame.TypeHAProxyDisconnect },
+			err:   true,
 		},
 		{
-			name:  "a frame type Read never admits is refused and keeps nothing",
+			name:  "ShouldRefuseUnknownFrameType",
 			ready: true,
-			build: func(_ *testing.T, f *frame.Frame) { f.Type = frame.Type(0x7f) },
-
-			wantErr: true,
+			have:  func(f *frame.Frame) { f.Type = frame.Type(0x7f) },
+			err:   true,
 		},
 		{
-			name:  "an agent-side frame type is refused and keeps nothing",
+			name:  "ShouldRefuseAgentFrameType",
 			ready: true,
-			build: func(_ *testing.T, f *frame.Frame) { f.Type = frame.TypeAgentAck },
-
-			wantErr: true,
+			have:  func(f *frame.Frame) { f.Type = frame.TypeAgentAck },
+			err:   true,
 		},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newTestWorker(t)
 			w.ready = tc.ready
 
 			f := frame.AcquireFrame()
-			tc.build(t, f)
+			tc.have(f)
 
 			transferred, done, err := w.dispatch(f)
 
@@ -96,17 +91,9 @@ func TestWorkerDispatchReportsFrameOwnership(t *testing.T) {
 				frame.ReleaseFrame(f)
 			}
 
-			if transferred != tc.wantTransferred {
-				t.Fatalf("expected transferred %v, got %v", tc.wantTransferred, transferred)
-			}
-
-			if done != tc.wantDone {
-				t.Fatalf("expected done %v, got %v", tc.wantDone, done)
-			}
-
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("expected an error: %v, got %v", tc.wantErr, err)
-			}
+			assert.Equal(t, tc.transferred, transferred)
+			assert.Equal(t, tc.done, done)
+			assert.Equal(t, tc.err, err != nil, "actual error: %v", err)
 		})
 	}
 }

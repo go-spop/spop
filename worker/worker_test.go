@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/go-spop/spop/client"
 	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/request"
@@ -22,12 +25,8 @@ func TestWorker(t *testing.T) {
 	clientConn, server := net.Pipe()
 	spoe := client.NewClient(clientConn)
 	m := MockedHandler{
-		handleFunc: func(_ context.Context, r *request.Request) {
-
-		},
-		finishFunc: func() {
-
-		},
+		handleFunc: func(context.Context, *request.Request) {},
+		finishFunc: func() {},
 	}
 
 	go func() {
@@ -38,17 +37,11 @@ func TestWorker(t *testing.T) {
 		m.Finish()
 	}()
 
-	if spoe.Init() != nil {
-		t.Fatal("unexpected error on Init")
-	}
+	require.NoError(t, spoe.Init())
 
-	if spoe.Notify() != nil {
-		t.Fatal("unexpected error on Notify")
-	}
+	require.NoError(t, spoe.Notify())
 
-	if spoe.Stop() != nil {
-		t.Fatal("unexpected error on Stop")
-	}
+	require.NoError(t, spoe.Stop())
 
 	<-time.After(time.Millisecond * 100)
 	clientConn.Close()
@@ -60,12 +53,8 @@ func TestWorkerConcurrent(t *testing.T) {
 	spoe := client.NewClient(clientConn)
 	spoe2 := client.NewClient(clientConn2)
 	m := MockedHandler{
-		handleFunc: func(_ context.Context, r *request.Request) {
-
-		},
-		finishFunc: func() {
-
-		},
+		handleFunc: func(context.Context, *request.Request) {},
+		finishFunc: func() {},
 	}
 
 	go func() {
@@ -88,24 +77,20 @@ func TestWorkerConcurrent(t *testing.T) {
 	loop := func(s client.Client) {
 		defer wg.Done()
 
-		if err := s.Init(); err != nil {
-			t.Errorf("unexpected error on Init: %v", err)
+		if !assert.NoError(t, s.Init()) {
 			return
 		}
 
 		for {
 			select {
 			case <-stop:
-				if err := s.Stop(); err != nil {
-					t.Errorf("unexpected error on Stop: %v", err)
-				}
+				assert.NoError(t, s.Stop())
 
 				return
 			default:
 			}
 
-			if err := s.Notify(); err != nil {
-				t.Errorf("unexpected error on Notify: %v", err)
+			if !assert.NoError(t, s.Notify()) {
 				return
 			}
 		}
@@ -121,6 +106,36 @@ func TestWorkerConcurrent(t *testing.T) {
 	wg.Wait()
 }
 
+func BenchmarkWorker(b *testing.B) {
+	clientConn, server := net.Pipe()
+	spoe := client.NewClient(clientConn)
+	m := MockedHandler{
+		handleFunc: func(context.Context, *request.Request) {},
+		finishFunc: func() {},
+	}
+
+	go func() {
+		Handle(transport.NewConn(server), Config{
+			Handler: m.Handle,
+			Logger:  logger.NewNop(),
+		})
+		m.Finish()
+	}()
+
+	require.NoError(b, spoe.Init())
+
+	for b.Loop() {
+		if err := spoe.Notify(); err != nil {
+			require.NoError(b, err)
+		}
+	}
+
+	require.NoError(b, spoe.Stop())
+
+	<-time.After(time.Millisecond * 100)
+	clientConn.Close()
+}
+
 type MockedHandler struct {
 	handleFunc func(ctx context.Context, r *request.Request)
 	finishFunc func()
@@ -132,42 +147,4 @@ func (h *MockedHandler) Handle(ctx context.Context, r *request.Request) {
 
 func (h *MockedHandler) Finish() {
 	h.finishFunc()
-}
-
-func BenchmarkWorker(b *testing.B) {
-	clientConn, server := net.Pipe()
-	spoe := client.NewClient(clientConn)
-	m := MockedHandler{
-		handleFunc: func(_ context.Context, r *request.Request) {
-
-		},
-		finishFunc: func() {
-
-		},
-	}
-
-	go func() {
-		Handle(transport.NewConn(server), Config{
-			Handler: m.Handle,
-			Logger:  logger.NewNop(),
-		})
-		m.Finish()
-	}()
-
-	if err := spoe.Init(); err != nil {
-		b.Fatalf("unexpected error on Init: %v", err)
-	}
-
-	for b.Loop() {
-		if err := spoe.Notify(); err != nil {
-			b.Fatalf("unexpected error on Notify: %v", err)
-		}
-	}
-
-	if err := spoe.Stop(); err != nil {
-		b.Fatalf("unexpected error on Stop: %v", err)
-	}
-
-	<-time.After(time.Millisecond * 100)
-	clientConn.Close()
 }

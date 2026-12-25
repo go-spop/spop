@@ -7,11 +7,13 @@ package worker
 import (
 	"bufio"
 	"context"
-	"errors"
 	"io"
 	"net"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
@@ -38,34 +40,29 @@ func TestWorkerDrainFinishesInFlightWorkThenSaysGoodbye(t *testing.T) {
 	notify.StreamID = 7
 	notify.FrameID = 9
 
-	if _, err := notify.Encode(client); err != nil {
-		t.Fatalf("writing the NOTIFY: %v", err)
-	}
+	_, err := notify.Encode(client)
+	require.NoError(t, err)
 
 	select {
 	case <-entered:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the handler never ran")
+		require.FailNow(t, "the handler never ran")
 	}
 
 	beginDrain(t, conn, done)
 	close(release)
 
-	got := readAgentFrame(t, reader)
+	actual := readAgentFrame(t, reader)
 
-	if got.frameType != frame.TypeAgentAck {
-		t.Fatalf("expected the in-flight ACK first, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentAck, actual.frameType)
 
-	if got.streamID != 7 || got.frameID != 9 {
-		t.Fatalf("expected STREAM-ID 7 and FRAME-ID 9, got %d and %d", got.streamID, got.frameID)
-	}
+	assert.Equal(t, uint64(7), actual.streamID)
+	assert.Equal(t, uint64(9), actual.frameID)
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), wantStatusCodeNormal)
+	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeNormal)
 
-	if _, err := reader.ReadByte(); !errors.Is(err, io.EOF) {
-		t.Fatalf("expected the connection to close after the disconnect, got %v", err)
-	}
+	_, err = reader.ReadByte()
+	require.ErrorIs(t, err, io.EOF)
 }
 
 func TestWorkerDrainOnAQuietConnectionSaysGoodbye(t *testing.T) {
@@ -75,11 +72,10 @@ func TestWorkerDrainOnAQuietConnectionSaysGoodbye(t *testing.T) {
 
 	beginDrain(t, conn, done)
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), wantStatusCodeNormal)
+	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeNormal)
 
-	if _, err := reader.ReadByte(); !errors.Is(err, io.EOF) {
-		t.Fatalf("expected the connection to close after the disconnect, got %v", err)
-	}
+	_, err := reader.ReadByte()
+	require.ErrorIs(t, err, io.EOF)
 }
 
 func TestWorkerDrainDoesNotDispatchNewNotifies(t *testing.T) {
@@ -104,16 +100,14 @@ func TestWorkerDrainDoesNotDispatchNewNotifies(t *testing.T) {
 		_, _ = notify.Encode(client)
 	}()
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), wantStatusCodeNormal)
+	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeNormal)
 
 	select {
 	case <-dispatched:
-		t.Fatal("a NOTIFY was dispatched after the drain began")
+		require.FailNow(t, "a NOTIFY was dispatched after the drain began")
 	default:
 	}
 }
-
-const wantStatusCodeNormal = uint32(0)
 
 func startWorkerDraining(t *testing.T, handler func(context.Context, *request.Request)) (net.Conn, *transport.Conn, chan struct{}) {
 	t.Helper()
@@ -126,9 +120,7 @@ func beginDrain(t *testing.T, conn *transport.Conn, done chan struct{}) {
 
 	close(done)
 
-	if err := conn.SetReadDeadline(time.Now()); err != nil {
-		t.Fatalf("waking the read loop: %v", err)
-	}
+	require.NoError(t, conn.SetReadDeadline(time.Now()))
 }
 
 func completeDefaultHandshake(t *testing.T, conn net.Conn) *bufio.Reader {
@@ -139,13 +131,10 @@ func completeDefaultHandshake(t *testing.T, conn net.Conn) *bufio.Reader {
 	hello := haproxyHello(t)
 	defer frame.ReleaseFrame(hello)
 
-	if _, err := hello.Encode(conn); err != nil {
-		t.Fatalf("writing the HELLO: %v", err)
-	}
+	_, err := hello.Encode(conn)
+	require.NoError(t, err)
 
-	if got := readAgentFrame(t, reader); got.frameType != frame.TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
 	return reader
 }

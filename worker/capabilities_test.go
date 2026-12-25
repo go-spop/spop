@@ -7,17 +7,20 @@ package worker
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/go-spop/spop/frame"
 )
 
 func TestWorkerAdvertisesOnlyPipelining(t *testing.T) {
-	tests := []struct {
-		name  string
-		items []kvItem
+	testCases := []struct {
+		name string
+		have []kvItem
 	}{
 		{
-			name: "when the peer announces async with an engine-id",
-			items: []kvItem{
+			"ShouldNotAdvertiseAsyncWithEngineID",
+			[]kvItem{
 				{"supported-versions", "2.0"},
 				{"max-frame-size", uint32(16384)},
 				{"capabilities", "pipelining,async"},
@@ -25,16 +28,16 @@ func TestWorkerAdvertisesOnlyPipelining(t *testing.T) {
 			},
 		},
 		{
-			name: "when the peer announces async without an engine-id",
-			items: []kvItem{
+			"ShouldNotAdvertiseAsyncWithoutEngineID",
+			[]kvItem{
 				{"supported-versions", "2.0"},
 				{"max-frame-size", uint32(16384)},
 				{"capabilities", "pipelining,async"},
 			},
 		},
 		{
-			name: "when the peer announces pipelining alone",
-			items: []kvItem{
+			"ShouldAdvertisePipelining",
+			[]kvItem{
 				{"supported-versions", "2.0"},
 				{"max-frame-size", uint32(16384)},
 				{"capabilities", "pipelining"},
@@ -42,22 +45,15 @@ func TestWorkerAdvertisesOnlyPipelining(t *testing.T) {
 		},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := exchangeHello(t, helloWith(t, tc.items...))
+			actual := exchangeHello(t, helloWith(t, tc.have...))
 
-			if got.frameType != frame.TypeAgentHello {
-				t.Fatalf("expected an AGENT-HELLO, got frame type %d", got.frameType)
-			}
+			require.Equal(t, frame.TypeAgentHello, actual.frameType)
 
-			capabilities, ok := got.kv.Get("capabilities")
-			if !ok {
-				t.Fatal("the AGENT-HELLO carried no capabilities")
-			}
-
-			if capabilities != "pipelining" {
-				t.Fatalf("expected capabilities %q, got %v", "pipelining", capabilities)
-			}
+			capabilities, ok := actual.kv.Get("capabilities")
+			assert.True(t, ok)
+			assert.Equal(t, "pipelining", capabilities)
 		})
 	}
 }

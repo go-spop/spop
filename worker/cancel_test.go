@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/request"
 )
@@ -29,13 +31,10 @@ func TestWorkerCancelsHandlersWhenTheConnectionGoes(t *testing.T) {
 	hello := haproxyHello(t)
 	defer frame.ReleaseFrame(hello)
 
-	if _, err := hello.Encode(conn); err != nil {
-		t.Fatalf("writing the HELLO: %v", err)
-	}
+	_, err := hello.Encode(conn)
+	require.NoError(t, err)
 
-	if got := readAgentFrame(t, reader); got.frameType != frame.TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
 	notify := frame.AcquireFrame()
 	defer frame.ReleaseFrame(notify)
@@ -44,23 +43,20 @@ func TestWorkerCancelsHandlersWhenTheConnectionGoes(t *testing.T) {
 	notify.StreamID = 1
 	notify.FrameID = 1
 
-	if _, err := notify.Encode(conn); err != nil {
-		t.Fatalf("writing the NOTIFY: %v", err)
-	}
+	_, err = notify.Encode(conn)
+	require.NoError(t, err)
 
 	select {
 	case <-entered:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the handler never ran")
+		require.FailNow(t, "the handler never ran")
 	}
 
-	if err := conn.Close(); err != nil {
-		t.Fatalf("closing the connection: %v", err)
-	}
+	require.NoError(t, conn.Close())
 
 	select {
 	case <-stopped:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the handler was never cancelled")
+		require.FailNow(t, "the handler was never cancelled")
 	}
 }
