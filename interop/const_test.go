@@ -6,7 +6,10 @@
 
 package interop
 
-import "sync"
+import (
+	"errors"
+	"sync"
+)
 
 const (
 	firstPort = 20000
@@ -16,3 +19,5 @@ const (
 var ports sync.Map
 
 var defaultVersions = []string{"2.8", "3.0", "3.2", "3.3", "3.4", "3.5"}
+
+var errAny = errors.New("any")
