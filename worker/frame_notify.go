@@ -30,6 +30,7 @@ func (w *worker) processNotifyFrame(f *frame.Frame) {
 	req.StreamID = f.StreamID
 	req.FrameID = f.FrameID
 	req.EngineID = w.engineID
+	req.MaxFrameSize = w.frameLimit()
 	req.Messages = f.Messages
 
 	w.handler(w.ctx, req)
