@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package typeddata
 
 import (
@@ -10,12 +15,15 @@ func TestEncodeNil(t *testing.T) {
 	if err != nil {
 		t.Fatal("unexpected error")
 	}
+
 	if n != 1 {
 		t.Fatalf("n must be 1, got %d", n)
 	}
+
 	if len(buf) != 1 {
 		t.Fatalf("buf len must be 1, got %d", len(buf))
 	}
+
 	if buf[0] != 0x00 {
 		t.Fatalf("invalid buf value")
 	}
@@ -26,12 +34,15 @@ func TestEncodeBool(t *testing.T) {
 	if err != nil {
 		t.Fatal("unexpected error")
 	}
+
 	if n != 1 {
 		t.Fatalf("n must be 1, got %d", n)
 	}
+
 	if len(buf) != 1 {
 		t.Fatalf("buf len must be 1, got %d", len(buf))
 	}
+
 	if buf[0] != 0x01 {
 		t.Fatalf("invalid buf value")
 	}
@@ -40,12 +51,15 @@ func TestEncodeBool(t *testing.T) {
 	if err != nil {
 		t.Fatal("unexpected error")
 	}
+
 	if n != 1 {
 		t.Fatalf("n must be 1, got %d", n)
 	}
+
 	if len(buf) != 1 {
 		t.Fatalf("buf len must be 1, got %d", len(buf))
 	}
+
 	if buf[0] != 0x11 {
 		t.Fatalf("invalid buf value")
 	}
@@ -56,12 +70,15 @@ func TestEncodeInt32(t *testing.T) {
 	if err != nil {
 		t.Fatal("unexpected error")
 	}
+
 	if n != 4 {
 		t.Fatalf("n must be 4, got %d", n)
 	}
+
 	if len(buf) != 4 {
 		t.Fatalf("buf len must be 4, got %d", len(buf))
 	}
+
 	if !bytes.Equal(buf, []byte{0x02, 0xF4, 0xFA, 0x2F}) {
 		t.Fatalf("invalid buf value")
 	}
@@ -72,12 +89,15 @@ func TestEncodeBinary(t *testing.T) {
 	if err != nil {
 		t.Fatal("unexpected error")
 	}
+
 	if n != 5 {
 		t.Fatalf("n must be 4, got %d", n)
 	}
+
 	if len(buf) != 5 {
 		t.Fatalf("buf len must be 4, got %d", len(buf))
 	}
+
 	if !bytes.Equal(buf, []byte{0x09, 0x03, 0x10, 0x20, 0x30}) {
 		t.Fatalf("invalid buf value")
 	}

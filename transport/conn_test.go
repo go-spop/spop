@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package transport
 
 import (
@@ -17,16 +21,19 @@ func TestConnWritePayloadSerialisesConcurrentWriters(t *testing.T) {
 
 	c := NewConn(server)
 
-	const writers = 8
-	const runLength = 64
+	const (
+		writers   = 8
+		runLength = 64
+	)
 
 	var wg sync.WaitGroup
 	for i := 0; i < writers; i++ {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
+
 			_ = c.WritePayload(func(w io.Writer) error {
-				half := bytes.Repeat([]byte{byte('a' + id)}, runLength/2)
+				half := bytes.Repeat([]byte{"abcdefghijklmnopqrstuvwxyz"[id]}, runLength/2)
 				if _, err := w.Write(half); err != nil {
 					return err
 				}
@@ -34,6 +41,7 @@ func TestConnWritePayloadSerialisesConcurrentWriters(t *testing.T) {
 				time.Sleep(2 * time.Millisecond)
 
 				_, err := w.Write(half)
+
 				return err
 			})
 		}(i)
@@ -41,12 +49,14 @@ func TestConnWritePayloadSerialisesConcurrentWriters(t *testing.T) {
 
 	got := make([]byte, writers*runLength)
 	done := make(chan error, 1)
+
 	go func() {
 		_, err := io.ReadFull(client, got)
 		done <- err
 	}()
 
 	wg.Wait()
+
 	if err := <-done; err != nil {
 		t.Fatalf("reading the written bytes: %v", err)
 	}
@@ -108,6 +118,7 @@ func TestConnWriteFrameWritesEveryByte(t *testing.T) {
 
 	got := make([]byte, len(want))
 	done := make(chan error, 1)
+
 	go func() {
 		_, err := io.ReadFull(client, got)
 		done <- err

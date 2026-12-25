@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package frame
 
 import (
@@ -114,7 +118,7 @@ func TestFrameReadAgentAckWithMalformedActions(t *testing.T) {
 	body := []byte{byte(TypeAgentAck), 0, 0, 0, 1, 7, 9, 0x7f, 0x02, 0x01}
 
 	buf := &bytes.Buffer{}
-	buf.Write([]byte{0, 0, 0, byte(len(body))})
+	buf.Write([]byte{0, 0, 0, byte(len(body))}) //nolint:gosec
 	buf.Write(body)
 
 	got := NewFrame()

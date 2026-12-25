@@ -1,7 +1,12 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package frame
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
 	"net"
@@ -13,7 +18,7 @@ import (
 func TestFrameReadLimitRejectsAboveTheLimit(t *testing.T) {
 	f := NewFrame()
 
-	err := f.ReadLimit(bytes.NewReader(header(300, TypeHAProxyHello)), 256, nil)
+	err := f.ReadLimit(bytes.NewReader(helloHeader(300)), 256, nil)
 	if !errors.Is(err, ErrFrameTooBig) {
 		t.Fatalf("expected ErrFrameTooBig, got %v", err)
 	}
@@ -22,7 +27,7 @@ func TestFrameReadLimitRejectsAboveTheLimit(t *testing.T) {
 func TestFrameReadLimitAcceptsTheLimitItself(t *testing.T) {
 	f := NewFrame()
 
-	err := f.ReadLimit(bytes.NewReader(header(256, TypeHAProxyHello)), 256, nil)
+	err := f.ReadLimit(bytes.NewReader(helloHeader(256)), 256, nil)
 	if errors.Is(err, ErrFrameTooBig) {
 		t.Fatal("a frame of exactly the limit was rejected as too big")
 	}
@@ -31,7 +36,7 @@ func TestFrameReadLimitAcceptsTheLimitItself(t *testing.T) {
 func TestFrameReadLimitCapsTheLimitAtMaxFrameSize(t *testing.T) {
 	f := NewFrame()
 
-	err := f.ReadLimit(bytes.NewReader(header(MaxFrameSize+1, TypeHAProxyHello)), ^uint32(0), nil)
+	err := f.ReadLimit(bytes.NewReader(helloHeader(MaxFrameSize+1)), ^uint32(0), nil)
 	if !errors.Is(err, ErrFrameTooBig) {
 		t.Fatalf("expected a limit above MaxFrameSize to be capped, got %v", err)
 	}
@@ -40,7 +45,7 @@ func TestFrameReadLimitCapsTheLimitAtMaxFrameSize(t *testing.T) {
 func TestFrameReadUsesMaxFrameSize(t *testing.T) {
 	f := NewFrame()
 
-	err := f.Read(bytes.NewReader(header(MaxFrameSize+1, TypeHAProxyHello)))
+	err := f.Read(bytes.NewReader(helloHeader(MaxFrameSize + 1)))
 	if !errors.Is(err, ErrFrameTooBig) {
 		t.Fatalf("expected ErrFrameTooBig, got %v", err)
 	}
@@ -64,7 +69,6 @@ func TestFrameReadPreservesTheErrorChain(t *testing.T) {
 }
 
 func TestFrameReadPreservesTheErrorChainOnTheBody(t *testing.T) {
-
 	input := []byte{0x00, 0x00, 0x00, 0x06, 0x01, 0xaa, 0xbb}
 
 	f := NewFrame()
@@ -75,9 +79,6 @@ func TestFrameReadPreservesTheErrorChainOnTheBody(t *testing.T) {
 	}
 }
 
-func header(length uint32, frameType Type) []byte {
-	return []byte{
-		byte(length >> 24), byte(length >> 16), byte(length >> 8), byte(length),
-		byte(frameType),
-	}
+func helloHeader(length uint32) []byte {
+	return append(binary.BigEndian.AppendUint32(nil, length), byte(TypeHAProxyHello))
 }

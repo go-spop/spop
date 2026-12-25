@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package worker
 
 import (
@@ -16,49 +21,8 @@ import (
 	"github.com/go-spop/spop/transport"
 )
 
-const (
-	// The one capability of section 3.2.1 this agent takes part in.
-	capabilityPipelining = "pipelining"
-
-	// frameLengthPrefix is the 4-byte FRAME-LENGTH field, which the length it
-	// declares does not itself count.
-	frameLengthPrefix = 4
-)
-
-const (
-	helloKeyCapabilities = "capabilities"
-	helloKeyMaxFrameSize = "max-frame-size"
-	helloKeyVersion      = "version"
-)
-
-// Status codes from SPOE 2.0 section 3.5.
-const (
-	statusCodeNormal         uint32 = 0
-	statusCodeIOError        uint32 = 1
-	statusCodeTimeout        uint32 = 2
-	statusCodeFrameTooBig    uint32 = 3
-	statusCodeInvalidFrame   uint32 = 4
-	statusCodeNoVersion      uint32 = 5
-	statusCodeNoMaxFrameSize uint32 = 6
-	statusCodeNoCapabilities uint32 = 7
-	statusCodeBadVersion     uint32 = 8
-	statusCodeBadFrameSize   uint32 = 9
-	statusCodeUnknown        uint32 = 99
-)
-
-// errEncodeFrame reports a frame this agent could not turn into bytes, which is
-// an agent-side fault rather than anything the peer did or the socket suffered.
-// Distinguished from a write that failed so the two can be reported to the peer
-// under the status codes that describe them.
-var errEncodeFrame = errors.New("cannot marshal frame")
-
-// errAfterDisconnect reports a frame abandoned because this connection had
-// already said goodbye. Not a failure to report to the peer: the peer has been
-// told the connection is over, and this is the agent honouring that.
-var errAfterDisconnect = errors.New("frame not sent: the AGENT-DISCONNECT has already gone out")
-
 // Timeouts bound how long a connection may block. Zero disables a timeout,
-// matching net.Conn deadline semantics.
+// matching [net.Conn] deadline semantics.
 //
 // Section 2.2 defines "timeout hello" and "timeout idle" as HAProxy-side
 // configuration naming two agent actions: emitting the AGENT-HELLO, and closing
@@ -97,7 +61,7 @@ type Config struct {
 	MaxInFlight int
 }
 
-// Handle listen connection and process frames
+// Handle serves conn until it is closed..
 func Handle(conn *transport.Conn, cfg Config) {
 	base := cfg.BaseContext
 	if base == nil {
@@ -307,6 +271,7 @@ func (w *worker) armReadDeadline() error {
 	} else {
 		err = w.conn.SetReadDeadline(time.Time{})
 	}
+
 	if err != nil {
 		return err
 	}
@@ -343,6 +308,7 @@ func (w *worker) run() error {
 
 		if err := f.ReadLimit(buf, w.frameLimit(), frame.FromHAProxy); err != nil {
 			frame.ReleaseFrame(f)
+
 			if err != io.EOF {
 				switch {
 				// A drain wakes the read loop the same way an idle timeout
@@ -369,6 +335,7 @@ func (w *worker) run() error {
 
 				return fmt.Errorf("error read frame: %v", err)
 			}
+
 			return nil
 		}
 

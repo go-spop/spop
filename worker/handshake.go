@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package worker
 
 import (
@@ -7,20 +11,6 @@ import (
 
 	"github.com/go-spop/spop/frame"
 )
-
-const (
-	// The SPOP version this agent speaks, in section 3.2.5's "Major.Minor" form.
-	versionMajor = 2
-	versionMinor = 0
-
-	// minFrameSize is the floor section 3.2 puts on the maximum frame size a
-	// peer may support: "The maximum size supported by peers for a frame must
-	// be greater than or equal to 256 bytes."
-	minFrameSize = 256
-)
-
-// version is the "Major.Minor" string announced in the AGENT-HELLO.
-var version = strconv.Itoa(versionMajor) + "." + strconv.Itoa(versionMinor)
 
 // disconnectError is a handshake failure the peer is entitled to be told about,
 // carrying the section 3.5 status code that names it.

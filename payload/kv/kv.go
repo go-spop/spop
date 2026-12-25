@@ -1,38 +1,41 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package kv
 
 import (
 	"fmt"
-	"sync"
 
 	"github.com/go-spop/spop/typeddata"
 	"github.com/go-spop/spop/varint"
 )
 
-var kvPool = sync.Pool{
-	New: func() any {
-		return NewKV()
-	},
-}
-
+// AcquireKV returns an empty list from the pool.
 func AcquireKV() *KV {
 	return kvPool.Get().(*KV)
 }
 
+// ReleaseKV returns kv to the pool. It must not be used afterwards.
 func ReleaseKV(kv *KV) {
 	kv.Reset()
 	kvPool.Put(kv)
 }
 
+// Item is a KV-NAME and its KV-VALUE.
 type Item struct {
 	Name  string
 	Value any
 }
 
+// KV is a KV-LIST, in the order of the frame.
 type KV struct {
 	m   []Item
 	tmp []byte
 }
 
+// NewKV returns an empty list.
 func NewKV() *KV {
 	kv := &KV{
 		m:   make([]Item, 0),
@@ -42,18 +45,23 @@ func NewKV() *KV {
 	return kv
 }
 
+// Data returns the items.
 func (kv *KV) Data() []Item {
 	return kv.m
 }
 
+// Reset removes all items.
 func (kv *KV) Reset() {
 	kv.m = make([]Item, 0)
 }
 
+// Add appends an item.
 func (kv *KV) Add(key string, value any) {
 	kv.m = append(kv.m, Item{key, value})
 }
 
+// Get returns the value of the first item called key, and whether there is one.
+// The value of an item that HAProxy had nothing to put in is nil.
 func (kv *KV) Get(key string) (any, bool) {
 	for i := range kv.m {
 		if kv.m[i].Name == key {
@@ -64,6 +72,7 @@ func (kv *KV) Get(key string) (any, bool) {
 	return nil, false
 }
 
+// Bytes encodes the list.
 func (kv *KV) Bytes() ([]byte, error) {
 	buf := make([]byte, 0)
 
@@ -83,22 +92,22 @@ func (kv *KV) Bytes() ([]byte, error) {
 	return buf, nil
 }
 
+// Unmarshal decodes a list that takes up all of buf.
 func (kv *KV) Unmarshal(buf []byte) error {
-	var key string
-	var value any
-	var n int
-	var err error
-	var keyLen uint64
+	var (
+		key    string
+		value  any
+		n      int
+		err    error
+		keyLen uint64
+	)
 
-	for {
-		if len(buf) == 0 {
-			break
-		}
-
+	for len(buf) != 0 {
 		keyLen, n = varint.Uvarint(buf)
 		if n < 0 {
 			return fmt.Errorf("error unmarshal KV, truncated key length varint")
 		}
+
 		buf = buf[n:]
 		if uint64(len(buf)) < keyLen {
 			return fmt.Errorf("error unmarshal KV, wrong buf len. Expect %d, got %d", keyLen, len(buf))
@@ -111,6 +120,7 @@ func (kv *KV) Unmarshal(buf []byte) error {
 		if err != nil {
 			return err
 		}
+
 		buf = buf[n:]
 
 		kv.m = append(kv.m, Item{key, value})
@@ -119,12 +129,16 @@ func (kv *KV) Unmarshal(buf []byte) error {
 	return nil
 }
 
+// UnmarshalNB decodes a list of count items at the start of buf, and returns the
+// number of bytes they took.
 func (kv *KV) UnmarshalNB(buf []byte, count int) (int, error) {
-	var key string
-	var value any
-	var n int
-	var err error
-	var keyLen uint64
+	var (
+		key    string
+		value  any
+		n      int
+		err    error
+		keyLen uint64
+	)
 
 	var readBytes int
 
@@ -137,7 +151,9 @@ func (kv *KV) UnmarshalNB(buf []byte, count int) (int, error) {
 		if n < 0 {
 			return readBytes, fmt.Errorf("error unmarshal KV, truncated key length varint")
 		}
+
 		buf = buf[n:]
+
 		readBytes += n
 		if uint64(len(buf)) < keyLen {
 			return readBytes, fmt.Errorf("error unmarshal KV, wrong buf len. Expect %d, got %d", keyLen, len(buf))
@@ -145,12 +161,13 @@ func (kv *KV) UnmarshalNB(buf []byte, count int) (int, error) {
 
 		key = string(buf[:keyLen])
 		buf = buf[keyLen:]
-		readBytes += int(keyLen)
+		readBytes += len(key)
 
 		value, n, err = typeddata.Decode(buf)
 		if err != nil {
 			return readBytes, err
 		}
+
 		buf = buf[n:]
 		readBytes += n
 
