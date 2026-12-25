@@ -69,6 +69,15 @@ func negotiate(f *frame.Frame) (negotiated, *disconnectError) {
 		}
 	}
 
+	// Section 3.2.4: "The HAPROXY-HELLO frame must be lower or equal to this
+	// value".
+	if f.Len > peerFrameSize {
+		return out, &disconnectError{
+			statusCodeFrameTooBig,
+			fmt.Sprintf("the HAProxyHello has %d bytes, which exceeds its own max-frame-size of %d", f.Len, peerFrameSize),
+		}
+	}
+
 	// Section 3.2.4 makes "capabilities" mandatory, so a HELLO without a usable
 	// one is refused. The list itself is not read: the agent's own capabilities
 	// are a fixed "pipelining", which section 3.2.1 makes symmetrical, so a peer
