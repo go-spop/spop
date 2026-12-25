@@ -7,6 +7,8 @@ package request
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+
 	"github.com/go-spop/spop/message"
 )
 
@@ -18,13 +20,8 @@ func TestRequestResetDropsTheBorrowedMessages(t *testing.T) {
 
 	req.Reset()
 
-	if req.Messages != nil {
-		t.Fatal("expected Reset to drop the borrowed Messages reference")
-	}
-
-	if borrowed.Len() != 1 {
-		t.Fatalf("expected the owner's Messages to be untouched, got %d entries", borrowed.Len())
-	}
+	assert.Nil(t, req.Messages)
+	assert.Equal(t, 1, borrowed.Len())
 }
 
 func TestRequestReleaseDoesNotResetTheOwnersMessages(t *testing.T) {
@@ -35,9 +32,7 @@ func TestRequestReleaseDoesNotResetTheOwnersMessages(t *testing.T) {
 
 	ReleaseRequest(req)
 
-	if borrowed.Len() != 1 {
-		t.Fatalf("expected the owner's Messages to survive the release, got %d entries", borrowed.Len())
-	}
+	assert.Equal(t, 1, borrowed.Len())
 }
 
 func TestRequestResetClearsEverythingElse(t *testing.T) {
@@ -49,9 +44,9 @@ func TestRequestResetClearsEverythingElse(t *testing.T) {
 
 	req.Reset()
 
-	if req.EngineID != "" || req.StreamID != 0 || req.FrameID != 0 {
-		t.Fatalf("expected the identifiers cleared, got %q %d %d", req.EngineID, req.StreamID, req.FrameID)
-	}
+	assert.Empty(t, req.EngineID)
+	assert.Zero(t, req.StreamID)
+	assert.Zero(t, req.FrameID)
 }
 
 func borrowedMessages(t *testing.T) *message.Messages {
