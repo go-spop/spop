@@ -5,46 +5,47 @@
 package typeddata
 
 import (
-	"bytes"
-	"errors"
 	"net"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestEncodeIP(t *testing.T) {
-	tests := []struct {
-		name string
-		ip   net.IP
-		want []byte
+	testCases := []struct {
+		name     string
+		have     net.IP
+		expected []byte
 	}{
 		{
-			name: "a 4-byte IPv4",
-			ip:   net.IP{192, 0, 2, 1},
-			want: []byte{TypeIPv4, 192, 0, 2, 1},
+			"ShouldEncodeFourByteIPv4",
+			net.IP{192, 0, 2, 1},
+			[]byte{TypeIPv4, 192, 0, 2, 1},
 		},
 		{
-			name: "an IPv4 parsed into the 16-byte v4-in-v6 form",
-			ip:   net.ParseIP("192.0.2.1"),
-			want: []byte{TypeIPv4, 192, 0, 2, 1},
+			"ShouldEncodeIPv4InIPv6FormAsIPv4",
+			net.ParseIP("192.0.2.1"),
+			[]byte{TypeIPv4, 192, 0, 2, 1},
 		},
 		{
-			name: "the IPv4 broadcast address",
-			ip:   net.IPv4bcast,
-			want: []byte{TypeIPv4, 255, 255, 255, 255},
+			"ShouldEncodeIPv4Broadcast",
+			net.IPv4bcast,
+			[]byte{TypeIPv4, 255, 255, 255, 255},
 		},
 		{
-			name: "an IPv6 address",
-			ip:   net.ParseIP("2001:db8::1"),
-			want: []byte{
+			"ShouldEncodeIPv6",
+			net.ParseIP("2001:db8::1"),
+			[]byte{
 				TypeIPv6,
 				0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0,
 				0, 0, 0, 0, 0, 0, 0, 0x01,
 			},
 		},
 		{
-			name: "the IPv6 loopback",
-			ip:   net.IPv6loopback,
-			want: []byte{
+			"ShouldEncodeIPv6Loopback",
+			net.IPv6loopback,
+			[]byte{
 				TypeIPv6,
 				0, 0, 0, 0, 0, 0, 0, 0,
 				0, 0, 0, 0, 0, 0, 0, 0x01,
@@ -52,85 +53,60 @@ func TestEncodeIP(t *testing.T) {
 		},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			buf, n, err := Encode(tc.ip, make([]byte, 0))
-			if err != nil {
-				t.Fatalf("encoding %v: %v", tc.ip, err)
-			}
-
-			if !bytes.Equal(buf, tc.want) {
-				t.Fatalf("expected % x, got % x", tc.want, buf)
-			}
-
-			if n != len(tc.want) {
-				t.Fatalf("expected a byte count of %d, got %d", len(tc.want), n)
-			}
+			actual, n, err := Encode(tc.have, make([]byte, 0))
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, actual)
+			assert.Equal(t, len(tc.expected), n)
 		})
 	}
 }
 
 func TestEncodeIPRoundTrip(t *testing.T) {
-	tests := []struct {
-		name string
-		ip   net.IP
-		want net.IP
+	testCases := []struct {
+		name     string
+		have     net.IP
+		expected net.IP
 	}{
-		{"IPv4", net.IP{192, 0, 2, 1}, net.IP{192, 0, 2, 1}},
-		{"IPv4 in the v4-in-v6 form", net.ParseIP("192.0.2.1"), net.IP{192, 0, 2, 1}},
-		{"IPv6", net.ParseIP("2001:db8::1"), net.ParseIP("2001:db8::1")},
+		{"ShouldRoundTripIPv4", net.IP{192, 0, 2, 1}, net.IP{192, 0, 2, 1}},
+		{"ShouldRoundTripIPv4InIPv6Form", net.ParseIP("192.0.2.1"), net.IP{192, 0, 2, 1}},
+		{"ShouldRoundTripIPv6", net.ParseIP("2001:db8::1"), net.ParseIP("2001:db8::1")},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			buf, _, err := Encode(tc.ip, make([]byte, 0))
-			if err != nil {
-				t.Fatalf("encoding %v: %v", tc.ip, err)
-			}
+			buf, _, err := Encode(tc.have, make([]byte, 0))
+			require.NoError(t, err)
 
-			got, n, err := Decode(buf)
-			if err != nil {
-				t.Fatalf("decoding %v: %v", tc.ip, err)
-			}
+			decoded, n, err := Decode(buf)
+			require.NoError(t, err)
+			assert.Equal(t, len(buf), n)
 
-			if n != len(buf) {
-				t.Fatalf("expected Decode to consume all %d bytes, it consumed %d", len(buf), n)
-			}
-
-			decoded, ok := got.(net.IP)
-			if !ok {
-				t.Fatalf("expected a net.IP, got %T", got)
-			}
-
-			if !decoded.Equal(tc.want) {
-				t.Fatalf("expected %v, got %v", tc.want, decoded)
-			}
-
-			if string(decoded) != string(tc.want) {
-				t.Fatalf("expected the exact bytes % x, got % x", tc.want, decoded)
-			}
+			actual, ok := decoded.(net.IP)
+			require.True(t, ok, "expected a net.IP, got %T", decoded)
+			assert.True(t, actual.Equal(tc.expected))
+			assert.Equal(t, []byte(tc.expected), []byte(actual))
 		})
 	}
 }
 
 func TestEncodeIPRejectsMalformedAddresses(t *testing.T) {
-	tests := []struct {
+	testCases := []struct {
 		name string
-		ip   net.IP
+		have net.IP
 	}{
-		{"nil", nil},
-		{"empty", net.IP{}},
-		{"three bytes", net.IP{192, 0, 2}},
-		{"five bytes", net.IP{192, 0, 2, 1, 1}},
-		{"seventeen bytes", make(net.IP, 17)},
+		{"ShouldRefuseNil", nil},
+		{"ShouldRefuseEmpty", net.IP{}},
+		{"ShouldRefuseThreeBytes", net.IP{192, 0, 2}},
+		{"ShouldRefuseFiveBytes", net.IP{192, 0, 2, 1, 1}},
+		{"ShouldRefuseSeventeenBytes", make(net.IP, 17)},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, _, err := Encode(tc.ip, make([]byte, 0))
-			if !errors.Is(err, ErrInvalidIP) {
-				t.Fatalf("expected ErrInvalidIP encoding a %d-byte net.IP, got %v", len(tc.ip), err)
-			}
+			_, _, err := Encode(tc.have, make([]byte, 0))
+			assert.ErrorIs(t, err, ErrInvalidIP)
 		})
 	}
 }
