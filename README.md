@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+
+SPDX-License-Identifier: MIT
+-->
+
 # HAProxy SPOP Library [![Go Report Card](https://goreportcard.com/badge/github.com/go-spop/spop)](https://goreportcard.com/report/github.com/go-spop/spop) ![](https://github.com/go-spop/spop/workflows/Test/badge.svg)
 
 Terms from the [HAProxy SPOE specification]:

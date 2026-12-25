@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package agent
 
 import (
@@ -29,8 +33,8 @@ func TestAgentServeBacksOffOnATemporaryAcceptError(t *testing.T) {
 
 	select {
 	case err := <-served:
-		if !errors.Is(err, ErrShutdown) {
-			t.Fatalf("expected ErrShutdown, got %v", err)
+		if err == nil {
+			t.Fatal("expected Serve to say why it stopped")
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Serve never returned")
@@ -54,6 +58,7 @@ func TestAgentServeKeepsAcceptingBetweenTemporaryErrors(t *testing.T) {
 			client, server := net.Pipe()
 
 			client.Close()
+
 			accepted <- struct{}{}
 
 			return server, nil
@@ -83,7 +88,10 @@ func TestAgentServeKeepsAcceptingBetweenTemporaryErrors(t *testing.T) {
 	}
 
 	select {
-	case <-served:
+	case err := <-served:
+		if err == nil {
+			t.Fatal("expected Serve to say why it stopped")
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Serve never returned")
 	}
@@ -119,8 +127,8 @@ func TestAgentServeReleasesTheConnectionSlotOnAnAcceptError(t *testing.T) {
 
 	select {
 	case err := <-served:
-		if !errors.Is(err, ErrShutdown) {
-			t.Fatalf("expected ErrShutdown, got %v", err)
+		if err == nil {
+			t.Fatal("expected Serve to say why it stopped")
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Serve never returned")

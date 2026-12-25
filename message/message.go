@@ -1,17 +1,15 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package message
 
 import (
-	"sync"
-
 	"github.com/go-spop/spop/payload/kv"
 )
 
-var messagePool = sync.Pool{
-	New: func() any {
-		return newMessage()
-	},
-}
-
+// Message is one "spoe-message": its name and its arguments.
 type Message struct {
 	Name string
 	KV   *kv.KV
@@ -25,6 +23,7 @@ func newMessage() *Message {
 	return m
 }
 
+// AcquireMessage returns an empty message from the pool.
 func AcquireMessage() *Message {
 	m := messagePool.Get()
 	if m == nil {
@@ -34,11 +33,13 @@ func AcquireMessage() *Message {
 	return m.(*Message)
 }
 
+// ReleaseMessage returns m to the pool. It must not be used afterwards.
 func ReleaseMessage(m *Message) {
 	m.Reset()
 	messagePool.Put(m)
 }
 
+// Reset empties the message.
 func (m *Message) Reset() {
 	m.Name = ""
 

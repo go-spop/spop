@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package client
 
 import (
@@ -10,21 +15,22 @@ import (
 	"github.com/go-spop/spop/frame"
 )
 
-// Client is a simple client for spop protocol, this should only be used for testing purpose
+// Client is a simple client for spop protocol, this should only be used for testing purpose.
 type Client struct {
 	conn   net.Conn
 	reader io.Reader
 }
 
-// NewClient create a new Client for an established connection
+// NewClient create a new Client for an established connection.
 func NewClient(conn net.Conn) Client {
 	return Client{conn: conn, reader: bufio.NewReader(conn)}
 }
 
-// Init initialize the client by sending the HAProxyHello frame
+// Init initialize the client by sending the HAProxyHello frame.
 func (c *Client) Init() error {
 	f := frame.AcquireFrame()
 	defer frame.ReleaseFrame(f)
+
 	f.Type = frame.TypeHAProxyHello
 	f.StreamID = 0
 	f.FrameID = 0
@@ -40,6 +46,7 @@ func (c *Client) Init() error {
 
 	responseFrame := frame.AcquireFrame()
 	defer frame.ReleaseFrame(responseFrame)
+
 	if err := responseFrame.ReadLimit(c.reader, frame.MaxFrameSize, frame.FromAgent); err != nil {
 		return fmt.Errorf("error read AgentHello frame: %w", err)
 	}
@@ -54,7 +61,6 @@ func (c *Client) Init() error {
 	}
 
 	return nil
-
 }
 
 func (c *Client) send(f *frame.Frame) error {
@@ -67,16 +73,19 @@ func (c *Client) send(f *frame.Frame) error {
 	if err != nil {
 		return err
 	}
+
 	if n != buf.Len() {
 		return fmt.Errorf("size mismatch")
 	}
+
 	return nil
 }
 
-// Notify send an empty Notify frame
+// Notify send an empty Notify frame.
 func (c *Client) Notify() error {
 	f := frame.AcquireFrame()
 	defer frame.ReleaseFrame(f)
+
 	f.Type = frame.TypeNotify
 	f.StreamID = 1
 	f.FrameID = 1
@@ -88,6 +97,7 @@ func (c *Client) Notify() error {
 
 	responseFrame := frame.AcquireFrame()
 	defer frame.ReleaseFrame(responseFrame)
+
 	if err := responseFrame.ReadLimit(c.reader, frame.MaxFrameSize, frame.FromAgent); err != nil {
 		return fmt.Errorf("error read AgentAck frame: %w", err)
 	}
@@ -99,10 +109,11 @@ func (c *Client) Notify() error {
 	return nil
 }
 
-// Stop the client by sending HAProxyDisconnect frame
+// Stop the client by sending HAProxyDisconnect frame.
 func (c *Client) Stop() error {
 	f := frame.AcquireFrame()
 	defer frame.ReleaseFrame(f)
+
 	f.Type = frame.TypeHAProxyDisconnect
 	f.StreamID = 0
 	f.FrameID = 0
@@ -116,6 +127,7 @@ func (c *Client) Stop() error {
 
 	responseFrame := frame.AcquireFrame()
 	defer frame.ReleaseFrame(responseFrame)
+
 	if err := responseFrame.ReadLimit(c.reader, frame.MaxFrameSize, frame.FromAgent); err != nil {
 		return fmt.Errorf("error read AgentDisconnect frame: %w", err)
 	}

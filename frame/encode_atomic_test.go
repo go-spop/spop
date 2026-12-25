@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package frame
 
 import (
@@ -34,6 +38,7 @@ func TestFrameEncodeReportsTheAttemptedByteCount(t *testing.T) {
 	defer ReleaseFrame(f)
 
 	var sized bytes.Buffer
+
 	total, err := f.Encode(&sized)
 	if err != nil {
 		t.Fatalf("sizing encode: %v", err)

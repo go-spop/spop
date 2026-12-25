@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package message
 
 import (
@@ -6,12 +11,9 @@ import (
 	"github.com/go-spop/spop/varint"
 )
 
+// Decode appends the messages of a LIST-OF-MESSAGES to the list.
 func (m *Messages) Decode(buf []byte) error {
-	for {
-		if len(buf) == 0 {
-			break
-		}
-
+	for len(buf) != 0 {
 		message := AcquireMessage()
 
 		messageNameLen, n := varint.Uvarint(buf)
@@ -19,11 +21,13 @@ func (m *Messages) Decode(buf []byte) error {
 			ReleaseMessage(message)
 			return fmt.Errorf("error decode message, truncated name length varint")
 		}
+
 		buf = buf[n:]
 		if uint64(len(buf)) < messageNameLen {
 			ReleaseMessage(message)
 			return fmt.Errorf("error decode message, name length %d exceeds %d remaining bytes", messageNameLen, len(buf))
 		}
+
 		message.Name = string(buf[:messageNameLen])
 		buf = buf[messageNameLen:]
 
@@ -31,11 +35,11 @@ func (m *Messages) Decode(buf []byte) error {
 			ReleaseMessage(message)
 			return fmt.Errorf("error decode message %q, missing NB-ARGS byte", message.Name)
 		}
+
 		nbArgs := int(buf[0])
 		buf = buf[1:]
 
 		n, err := message.KV.UnmarshalNB(buf, nbArgs)
-
 		if err != nil {
 			ReleaseMessage(message)
 			return err

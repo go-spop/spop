@@ -1,6 +1,7 @@
-// Package transport carries SPOP frames over a network connection, adding the
-// write serialisation, close-once and deadline handling every frame written to
-// a peer depends on.
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package transport
 
 import (
@@ -25,6 +26,7 @@ type Conn struct {
 	writeTimeout time.Duration
 }
 
+// NewConn returns a Conn for c.
 func NewConn(c net.Conn) *Conn {
 	return &Conn{conn: c}
 }
@@ -81,7 +83,7 @@ func (c *Conn) WriteFrame(frame []byte) error {
 // read loop and by a NOTIFY goroutine that cannot write its ACK.
 //
 // Close deliberately does not take writeMu. A write can be blocked in the
-// underlying net.Conn indefinitely; closing the socket out from under it is
+// underlying [net.Conn] indefinitely; closing the socket out from under it is
 // what unblocks that write with an error, which is what lets a stuck writer
 // be torn down at all. Taking writeMu here would instead make Close wait
 // behind that same blocked write, reintroducing the hang this is meant to
@@ -92,12 +94,14 @@ func (c *Conn) Close() error {
 		c.mu.Unlock()
 		return nil
 	}
+
 	c.closed = true
 	c.mu.Unlock()
 
 	return c.conn.Close()
 }
 
+// IsClosed reports whether Close has been called.
 func (c *Conn) IsClosed() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -106,7 +110,7 @@ func (c *Conn) IsClosed() bool {
 }
 
 // SetWriteTimeout bounds how long a payload may take to write. Zero disables
-// it, matching net.Conn deadline semantics. Called once at the construction
+// it, matching [net.Conn] deadline semantics. Called once at the construction
 // site, before the connection is used.
 func (c *Conn) SetWriteTimeout(d time.Duration) {
 	c.mu.Lock()
@@ -115,6 +119,7 @@ func (c *Conn) SetWriteTimeout(d time.Duration) {
 	c.writeTimeout = d
 }
 
+// WriteTimeout returns what SetWriteTimeout has set.
 func (c *Conn) WriteTimeout() time.Duration {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -126,7 +131,7 @@ func (c *Conn) WriteTimeout() time.Duration {
 // Agent.Shutdown wakes a read blocked in that loop without closing the
 // socket, so an in-flight ACK can still go out. That cross-goroutine call is
 // by design; the drain poke comes from Shutdown, the arm from the read loop;
-// and it is sound because net.Conn's deadline setters are documented as
+// and it is sound because [net.Conn]'s deadline setters are documented as
 // safe for concurrent use.
 func (c *Conn) SetReadDeadline(t time.Time) error {
 	return c.conn.SetReadDeadline(t)

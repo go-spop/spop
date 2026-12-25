@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package worker
 
 import (
@@ -32,12 +37,15 @@ func TestWorker(t *testing.T) {
 		})
 		m.Finish()
 	}()
+
 	if spoe.Init() != nil {
 		t.Fatal("unexpected error on Init")
 	}
+
 	if spoe.Notify() != nil {
 		t.Fatal("unexpected error on Notify")
 	}
+
 	if spoe.Stop() != nil {
 		t.Fatal("unexpected error on Stop")
 	}
@@ -72,6 +80,7 @@ func TestWorkerConcurrent(t *testing.T) {
 			Logger:  logger.NewNop(),
 		})
 	}()
+
 	stop := make(chan struct{})
 
 	var wg sync.WaitGroup

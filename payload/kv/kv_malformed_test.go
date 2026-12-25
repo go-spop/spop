@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package kv
 
 import "testing"
@@ -37,6 +41,7 @@ func TestKVUnmarshalMalformed(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			k := NewKV()
+
 			err := k.Unmarshal(tc.input)
 			if err == nil {
 				t.Fatalf("expected an error, got nil (decoded %d items)", len(k.Data()))
@@ -61,10 +66,12 @@ func TestKVUnmarshalNBMalformed(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			k := NewKV()
+
 			read, err := k.UnmarshalNB(tc.input, tc.count)
 			if err == nil {
 				t.Fatalf("expected an error, got nil (read %d bytes)", read)
 			}
+
 			if read > len(tc.input) {
 				t.Fatalf("reported consuming %d bytes from a %d byte buffer", read, len(tc.input))
 			}

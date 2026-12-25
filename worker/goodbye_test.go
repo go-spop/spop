@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package worker
 
 import (
@@ -21,6 +25,7 @@ func TestWorkerWritesNothingAfterTheAgentDisconnect(t *testing.T) {
 	sent := make(chan struct{})
 	go func() {
 		defer close(sent)
+
 		w.disconnect(statusCodeNormal, "connection closed by server")
 	}()
 
@@ -29,6 +34,7 @@ func TestWorkerWritesNothingAfterTheAgentDisconnect(t *testing.T) {
 
 	ack := frame.AcquireFrame()
 	defer frame.ReleaseFrame(ack)
+
 	ack.Type = frame.TypeAgentAck
 	ack.StreamID = 7
 	ack.FrameID = 9
@@ -46,6 +52,7 @@ func TestWorkerWritesAnAckBeforeTheAgentDisconnect(t *testing.T) {
 
 	ack := frame.AcquireFrame()
 	defer frame.ReleaseFrame(ack)
+
 	ack.Type = frame.TypeAgentAck
 	ack.StreamID = 7
 	ack.FrameID = 9
@@ -71,6 +78,7 @@ func newObservedWorker(t *testing.T) (net.Conn, *worker) {
 	t.Helper()
 
 	client, server := net.Pipe()
+
 	t.Cleanup(func() { client.Close() })
 
 	if err := client.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {

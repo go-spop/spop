@@ -1,11 +1,15 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package frame
 
 import (
 	"bytes"
+	"encoding/binary"
 	"testing"
 
 	"github.com/go-spop/spop/payload/kv"
-	"github.com/go-spop/spop/varint"
 )
 
 func TestFrameReadHelloMistypedKVValue(t *testing.T) {
@@ -31,6 +35,7 @@ func TestFrameReadHelloMistypedKVValue(t *testing.T) {
 				input := helloFrame(t, frameType, tc.item, tc.value)
 
 				f := NewFrame()
+
 				err := f.Read(bytes.NewReader(input))
 				if err == nil {
 					t.Fatalf("expected an error for %q carrying the wrong type, got nil", tc.item)
@@ -46,6 +51,7 @@ func TestFrameReadHelloWellTypedKVValue(t *testing.T) {
 		if err := f.Read(bytes.NewReader(helloFrame(t, TypeHAProxyHello, "healthcheck", true))); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		if !f.Healthcheck {
 			t.Fatal("expected Healthcheck to be true")
 		}
@@ -56,6 +62,7 @@ func TestFrameReadHelloWellTypedKVValue(t *testing.T) {
 		if err := f.Read(bytes.NewReader(helloFrame(t, TypeHAProxyHello, "max-frame-size", uint32(16384)))); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		if f.MaxFrameSize != 16384 {
 			t.Fatalf("expected MaxFrameSize 16384, got %d", f.MaxFrameSize)
 		}
@@ -66,6 +73,7 @@ func TestFrameReadHelloWellTypedKVValue(t *testing.T) {
 		if err := f.Read(bytes.NewReader(helloFrame(t, TypeHAProxyHello, "engine-id", "abc"))); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		if f.EngineID != "abc" {
 			t.Fatalf("expected EngineID \"abc\", got %q", f.EngineID)
 		}
@@ -76,6 +84,7 @@ func TestFrameReadHelloWellTypedKVValue(t *testing.T) {
 		if err := f.Read(bytes.NewReader(helloFrame(t, TypeHAProxyHello, "healthcheck", false))); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		if f.Healthcheck {
 			t.Fatal("expected Healthcheck to be false")
 		}
@@ -100,18 +109,7 @@ func helloFrame(t *testing.T, frameType Type, name string, value any) []byte {
 		t.Fatalf("encoding the KV-LIST failed: %v", err)
 	}
 
-	tmp := make([]byte, 10)
+	body := append([]byte{byte(frameType), 0x00, 0x00, 0x00, 0x01, 0x00, 0x00}, payload...)
 
-	body := []byte{byte(frameType)}
-	body = append(body, 0x00, 0x00, 0x00, 0x01)
-	body = append(body, tmp[:varint.PutUvarint(tmp, 0)]...)
-	body = append(body, tmp[:varint.PutUvarint(tmp, 0)]...)
-	body = append(body, payload...)
-
-	out := []byte{
-		byte(len(body) >> 24), byte(len(body) >> 16),
-		byte(len(body) >> 8), byte(len(body)),
-	}
-
-	return append(out, body...)
+	return append(binary.BigEndian.AppendUint32(nil, uint32(len(body))), body...) //nolint:gosec
 }

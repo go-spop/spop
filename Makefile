@@ -1,3 +1,8 @@
+# SPDX-FileCopyrightText: 2019 Andrew Privalov
+# SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+#
+# SPDX-License-Identifier: MIT
+
 .PHONY: setup
 setup: ## Install all the build and lint dependencies
 	go get -u golang.org/x/tools/cmd/cover
@@ -14,8 +19,13 @@ cover: test ## Run all the tests and opens the coverage report
 fmt: ## Run goimports on all go files
 	find . -name '*.go' -not -wholename './vendor/*' | while read -r file; do goimports -w "$$file"; done
 
+.PHONY: lint
+lint: ## Run the linters
+	golangci-lint run
+	reuse lint --lines
+
 .PHONY: ci
-ci: test ## Run all the tests and code checks
+ci: lint test ## Run all the tests and code checks
 
 .PHONY: build
 build: ## Build a version

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package action
 
 import (
@@ -7,6 +12,7 @@ import (
 	"github.com/go-spop/spop/varint"
 )
 
+// Marshal appends the encoded action to buf.
 func (action *Action) Marshal(buf []byte) ([]byte, error) {
 	var nb byte
 

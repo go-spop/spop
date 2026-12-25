@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package message
 
 import (
@@ -17,6 +22,7 @@ func TestDecode(t *testing.T) {
 	if err != nil {
 		t.Fatal("unexpected error")
 	}
+
 	if mess.Len() != 2 {
 		t.Fatalf("mess.Len must be 2, got %d", mess.Len())
 	}
@@ -25,6 +31,7 @@ func TestDecode(t *testing.T) {
 	if err != nil {
 		t.Fatal("unexpected error")
 	}
+
 	if m.Name != "Foo" {
 		t.Fatalf("m.Name must be Foo, got %s", m.Name)
 	}
@@ -33,6 +40,7 @@ func TestDecode(t *testing.T) {
 	if !ok {
 		t.Fatal("ok is not true")
 	}
+
 	if !bytes.Equal([]byte{0x10, 0x20, 0x30}, v.([]byte)) {
 		t.Fatal("invalid result")
 	}
@@ -41,6 +49,7 @@ func TestDecode(t *testing.T) {
 	if !ok {
 		t.Fatal("ok is not true")
 	}
+
 	if v != "Baz" {
 		t.Fatalf("v must be Baz, got %s", v)
 	}
@@ -49,6 +58,7 @@ func TestDecode(t *testing.T) {
 	if err != nil {
 		t.Fatal("unexpected error")
 	}
+
 	if m.Name != "UI" {
 		t.Fatalf("m.Name must be UI, got %s", m.Name)
 	}
@@ -57,6 +67,7 @@ func TestDecode(t *testing.T) {
 	if !ok {
 		t.Fatal("ok is not true")
 	}
+
 	if v != int32(10) {
 		t.Fatalf("v must be int32(10), got %d", v)
 	}

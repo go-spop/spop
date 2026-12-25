@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
 package worker
 
 import (
@@ -33,6 +37,7 @@ func TestWorkerAgentDisconnectOnFrameBeforeHandshake(t *testing.T) {
 
 			f := frame.AcquireFrame()
 			defer frame.ReleaseFrame(f)
+
 			f.Type = tc.frameType
 
 			if _, err := f.Encode(conn); err != nil {
@@ -60,6 +65,7 @@ func TestWorkerHealthcheckClosesWithoutDisconnect(t *testing.T) {
 
 	hello := haproxyHello(t)
 	defer frame.ReleaseFrame(hello)
+
 	hello.KV.Add("healthcheck", true)
 
 	if _, err := hello.Encode(conn); err != nil {
@@ -132,12 +138,14 @@ func readAgentFrame(t *testing.T, r io.Reader) agentFrame {
 	if n < 0 {
 		t.Fatal("the reply carried a truncated STREAM-ID")
 	}
+
 	body = body[n:]
 
 	got.frameID, n = varint.Uvarint(body)
 	if n < 0 {
 		t.Fatal("the reply carried a truncated FRAME-ID")
 	}
+
 	body = body[n:]
 
 	if err := got.kv.Unmarshal(body); err != nil {

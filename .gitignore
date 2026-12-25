@@ -1,3 +1,8 @@
+# SPDX-FileCopyrightText: 2019 Andrew Privalov
+# SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+#
+# SPDX-License-Identifier: MIT
+
 # Binaries for programs and plugins
 *.exe
 *.exe~
@@ -27,3 +32,9 @@ graphify-out/
 .cache_ggshield
 # macOS
 .DS_Store
+
+# JetBrains project files
+.idea
+
+# Local copies of the specifications, for reference only.
+/specs/
