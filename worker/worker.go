@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-spop/spop/frame"
@@ -33,7 +34,9 @@ type Timeouts struct {
 	// completes.
 	Handshake time.Duration
 
-	// Idle closes a connection that has carried no frame for this long.
+	// Idle closes a connection that has carried no frame in either direction for
+	// this long. One that still has a handler running isn't idle. It can stay open
+	// for up to twice as long.
 	Idle time.Duration
 
 	// Write bounds a single payload write. Applied by transport.Conn.
@@ -122,6 +125,12 @@ type worker struct {
 	// same goroutine once the loop has stopped, so the WaitGroup reuse race
 	// cannot occur; not by careful locking, but by construction.
 	inflight sync.WaitGroup
+
+	// owed counts the same handlers for the idle timeout, which has to look at the
+	// number instead of waiting for it, and acked is set when an ACK has gone out
+	// since it last did.
+	owed  atomic.Int32
+	acked atomic.Bool
 
 	// slots bounds the NOTIFY handlers running at once. Nil when unlimited: a
 	// send on a nil channel blocks forever, which is the exact opposite of
@@ -292,6 +301,68 @@ func (w *worker) armReadDeadline() error {
 	return nil
 }
 
+// awaitFrame arms the read deadline and waits for the next frame to begin.
+//
+// A connection that still owes an ACK, or has just sent one, isn't idle, so the
+// idle timeout starts over for as long as that is the case. It can only do so
+// here, where nothing of the frame has been read yet: a frame that began to arrive
+// has to be complete by the deadline. What else goes wrong is left to the read
+// that follows, which runs into the same.
+func (w *worker) awaitFrame(buf *bufio.Reader) error {
+	for {
+		if err := w.armReadDeadline(); err != nil {
+			return err
+		}
+
+		_, err := buf.Peek(1)
+		if !errors.Is(err, os.ErrDeadlineExceeded) || w.shuttingDown() {
+			return nil
+		}
+
+		if acked := w.acked.Swap(false); !acked && w.owed.Load() == 0 {
+			return nil
+		}
+	}
+}
+
+// readFailed tells the peer why the connection ends, if it is still there, and
+// returns the error to log.
+func (w *worker) readFailed(err error) error {
+	switch {
+	// The peer closed the connection between two frames.
+	case err == io.EOF:
+		return nil
+
+	// This agent did, after an ACK that couldn't be sent. That has been logged.
+	case w.conn.IsClosed():
+		return nil
+
+	// A drain wakes the read loop the same way an idle timeout does, so the flag
+	// is what tells them apart. A shutdown must never report itself as section
+	// 3.5's code 2.
+	case errors.Is(err, os.ErrDeadlineExceeded) && w.shuttingDown():
+		return w.drain()
+
+	// The peer went quiet: before the handshake that is section 2.2's "timeout
+	// hello", after it "timeout idle". Either way section 3.5's code 2 names it.
+	case errors.Is(err, os.ErrDeadlineExceeded):
+		w.disconnect(statusCodeTimeout, "timeout waiting for a frame")
+
+	// A frame above the negotiated ceiling is code 3's own condition.
+	case errors.Is(err, frame.ErrFrameTooBig):
+		w.disconnect(statusCodeFrameTooBig, err.Error())
+
+	case errors.Is(err, frame.ErrFragmented):
+		w.disconnect(statusCodeFragmentation, err.Error())
+
+	// Anything else Read rejects is a malformed frame.
+	default:
+		w.disconnect(statusCodeInvalidFrame, "invalid frame received")
+	}
+
+	return fmt.Errorf("error read frame: %v", err)
+}
+
 func (w *worker) run() error {
 	defer w.cancel()
 	defer w.close()
@@ -301,45 +372,20 @@ func (w *worker) run() error {
 	for {
 		f := frame.AcquireFrame()
 
-		if err := w.armReadDeadline(); err != nil {
+		if err := w.awaitFrame(buf); err != nil {
 			frame.ReleaseFrame(f)
+
+			if w.conn.IsClosed() {
+				return nil
+			}
+
 			return fmt.Errorf("error set read deadline: %v", err)
 		}
 
 		if err := f.ReadLimit(buf, w.frameLimit(), frame.FromHAProxy); err != nil {
 			frame.ReleaseFrame(f)
 
-			if err != io.EOF {
-				switch {
-				// A drain wakes the read loop the same way an idle timeout
-				// does, so the flag is what tells them apart. A shutdown must
-				// never report itself as section 3.5's code 2.
-				case errors.Is(err, os.ErrDeadlineExceeded) && w.shuttingDown():
-					return w.drain()
-
-				// The peer went quiet: before the handshake that is section
-				// 2.2's "timeout hello", after it "timeout idle". Either way
-				// section 3.5's code 2 names it.
-				case errors.Is(err, os.ErrDeadlineExceeded):
-					w.disconnect(statusCodeTimeout, "timeout waiting for a frame")
-
-				// A frame above the negotiated ceiling is code 3's own
-				// condition.
-				case errors.Is(err, frame.ErrFrameTooBig):
-					w.disconnect(statusCodeFrameTooBig, err.Error())
-
-				case errors.Is(err, frame.ErrFragmented):
-					w.disconnect(statusCodeFragmentation, err.Error())
-
-				// Anything else Read rejects is a malformed frame.
-				default:
-					w.disconnect(statusCodeInvalidFrame, "invalid frame received")
-				}
-
-				return fmt.Errorf("error read frame: %v", err)
-			}
-
-			return nil
+			return w.readFailed(err)
 		}
 
 		transferred, done, err := w.dispatch(f)
@@ -444,6 +490,8 @@ func (w *worker) dispatch(f *frame.Frame) (transferred bool, done bool, err erro
 		// this iteration has moved on, and releases it when the handler
 		// returns and its ACK is written.
 		w.inflight.Add(1)
+		w.owed.Add(1)
+
 		go w.processNotifyFrame(f)
 
 		return true, false, nil
