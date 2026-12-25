@@ -100,7 +100,12 @@ func waitUntilClosed(t *testing.T, conn *transport.Conn) {
 func assertConnectionClosed(t *testing.T, conn net.Conn, reader *bufio.Reader) {
 	t.Helper()
 
-	if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+	err := conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if errors.Is(err, io.ErrClosedPipe) {
+		return
+	}
+
+	if err != nil {
 		t.Fatalf("setting the read deadline: %v", err)
 	}
 
