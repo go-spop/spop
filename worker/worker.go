@@ -328,6 +328,9 @@ func (w *worker) run() error {
 				case errors.Is(err, frame.ErrFrameTooBig):
 					w.disconnect(statusCodeFrameTooBig, err.Error())
 
+				case errors.Is(err, frame.ErrFragmented):
+					w.disconnect(statusCodeFragmentation, err.Error())
+
 				// Anything else Read rejects is a malformed frame.
 				default:
 					w.disconnect(statusCodeInvalidFrame, "invalid frame received")

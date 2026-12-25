@@ -33,6 +33,7 @@ const (
 	statusCodeNoCapabilities uint32 = 7
 	statusCodeBadVersion     uint32 = 8
 	statusCodeBadFrameSize   uint32 = 9
+	statusCodeFragmentation  uint32 = 10
 	statusCodeUnknown        uint32 = 99
 )
 
