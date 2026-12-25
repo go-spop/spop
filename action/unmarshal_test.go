@@ -7,87 +7,83 @@ package action
 import (
 	"net"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestUnmarshalWireBytes(t *testing.T) {
-	tests := []struct {
-		name   string
-		buf    []byte
-		expect Actions
+	testCases := []struct {
+		name     string
+		have     []byte
+		expected Actions
 	}{
 		{
-			name:   "an empty list",
-			buf:    []byte{},
-			expect: Actions{},
+			"ShouldUnmarshalEmptyList",
+			[]byte{},
+			Actions{},
 		},
 		{
-			name: "one unset-var",
-			buf: []byte{
+			"ShouldUnmarshalUnsetVar",
+			[]byte{
 				0x02,
 				0x02,
 				0x01,
 				0x08, 'i', 'p', '_', 's', 'c', 'o', 'r', 'e',
 			},
-			expect: Actions{NewUnsetVar(ScopeSession, "ip_score")},
+			Actions{NewUnsetVar(ScopeSession, "ip_score")},
 		},
 		{
-			name: "one set-var",
-			buf: []byte{
+			"ShouldUnmarshalSetVar",
+			[]byte{
 				0x01,
 				0x03,
 				0x01,
 				0x08, 'i', 'p', '_', 's', 'c', 'o', 'r', 'e',
 				0x03, 0x09,
 			},
-			expect: Actions{NewSetVar(ScopeSession, "ip_score", uint32(9))},
+			Actions{NewSetVar(ScopeSession, "ip_score", uint32(9))},
 		},
 		{
-			name: "two actions back to back",
-			buf: []byte{
+			"ShouldUnmarshalConsecutiveActions",
+			[]byte{
 				0x02, 0x02, 0x00, 0x01, 'a',
 				0x01, 0x03, 0x04, 0x01, 'b', 0x03, 0x07,
 			},
-			expect: Actions{
+			Actions{
 				NewUnsetVar(ScopeProcess, "a"),
 				NewSetVar(ScopeResponse, "b", uint32(7)),
 			},
 		},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := Unmarshal(tc.buf)
-			if err != nil {
-				t.Fatalf("unmarshalling: %v", err)
-			}
+			actual, err := Unmarshal(tc.have)
+			require.NoError(t, err)
+			require.Len(t, actual, len(tc.expected))
 
-			if len(got) != len(tc.expect) {
-				t.Fatalf("expected %d actions, got %d", len(tc.expect), len(got))
-			}
-
-			for i := range got {
-				if got[i] != tc.expect[i] {
-					t.Fatalf("action %d: expected %+v, got %+v", i, tc.expect[i], got[i])
-				}
+			for i := range actual {
+				assert.Equal(t, tc.expected[i], actual[i])
 			}
 		})
 	}
 }
 
 func TestUnmarshalRoundTripsMarshal(t *testing.T) {
-	tests := []struct {
-		name    string
-		actions Actions
+	testCases := []struct {
+		name string
+		have Actions
 	}{
-		{"a single unset-var", Actions{NewUnsetVar(ScopeTransaction, "ip_score")}},
-		{"a single set-var", Actions{NewSetVar(ScopeSession, "ip_score", uint32(42))}},
-		{"a string value", Actions{NewSetVar(ScopeRequest, "name", "the quick brown fox")}},
-		{"a binary value", Actions{NewSetVar(ScopeResponse, "blob", []byte{1, 2, 3})}},
-		{"an IPv4 value", Actions{NewSetVar(ScopeSession, "client", net.IP{192, 0, 2, 1})}},
-		{"a boolean value", Actions{NewSetVar(ScopeProcess, "flag", true)}},
-		{"an empty name", Actions{NewUnsetVar(ScopeSession, "")}},
+		{"ShouldRoundTripUnsetVar", Actions{NewUnsetVar(ScopeTransaction, "ip_score")}},
+		{"ShouldRoundTripSetVar", Actions{NewSetVar(ScopeSession, "ip_score", uint32(42))}},
+		{"ShouldRoundTripStringValue", Actions{NewSetVar(ScopeRequest, "name", "the quick brown fox")}},
+		{"ShouldRoundTripBinaryValue", Actions{NewSetVar(ScopeResponse, "blob", []byte{1, 2, 3})}},
+		{"ShouldRoundTripIPv4Value", Actions{NewSetVar(ScopeSession, "client", net.IP{192, 0, 2, 1})}},
+		{"ShouldRoundTripBooleanValue", Actions{NewSetVar(ScopeProcess, "flag", true)}},
+		{"ShouldRoundTripEmptyName", Actions{NewUnsetVar(ScopeSession, "")}},
 		{
-			"every scope in one list",
+			"ShouldRoundTripEveryScope",
 			Actions{
 				NewUnsetVar(ScopeProcess, "a"),
 				NewUnsetVar(ScopeSession, "b"),
@@ -97,7 +93,7 @@ func TestUnmarshalRoundTripsMarshal(t *testing.T) {
 			},
 		},
 		{
-			"a set-var and an unset-var",
+			"ShouldRoundTripSetVarThenUnsetVar",
 			Actions{
 				NewSetVar(ScopeSession, "ip_score", uint32(9)),
 				NewUnsetVar(ScopeSession, "ip_score"),
@@ -105,61 +101,54 @@ func TestUnmarshalRoundTripsMarshal(t *testing.T) {
 		},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			var buf []byte
+			var (
+				buf []byte
+				err error
+			)
 
-			for _, a := range tc.actions {
-				var err error
-
+			for _, a := range tc.have {
 				buf, err = a.Marshal(buf)
-				if err != nil {
-					t.Fatalf("marshalling: %v", err)
-				}
+				require.NoError(t, err)
 			}
 
-			got, err := Unmarshal(buf)
-			if err != nil {
-				t.Fatalf("unmarshalling: %v", err)
-			}
+			actual, err := Unmarshal(buf)
+			require.NoError(t, err)
+			require.Len(t, actual, len(tc.have))
 
-			if len(got) != len(tc.actions) {
-				t.Fatalf("expected %d actions, got %d", len(tc.actions), len(got))
-			}
-
-			for i := range got {
-				if got[i].Type != tc.actions[i].Type || got[i].Scope != tc.actions[i].Scope || got[i].Name != tc.actions[i].Name {
-					t.Fatalf("action %d: expected %+v, got %+v", i, tc.actions[i], got[i])
-				}
+			for i := range actual {
+				assert.Equal(t, tc.have[i].Type, actual[i].Type)
+				assert.Equal(t, tc.have[i].Scope, actual[i].Scope)
+				assert.Equal(t, tc.have[i].Name, actual[i].Name)
 			}
 		})
 	}
 }
 
 func TestUnmarshalRejectsMalformedInput(t *testing.T) {
-	tests := []struct {
+	testCases := []struct {
 		name string
-		buf  []byte
+		have []byte
 	}{
-		{"an unknown action type", []byte{0x7f, 0x02, 0x01, 0x01, 'a'}},
-		{"a set-var with the unset-var arg count", []byte{0x01, 0x02, 0x01, 0x01, 'a', 0x03, 0x09}},
-		{"an unset-var with the set-var arg count", []byte{0x02, 0x03, 0x01, 0x01, 'a'}},
-		{"an unknown scope", []byte{0x02, 0x02, 0x7f, 0x01, 'a'}},
-		{"a missing arg count", []byte{0x02}},
-		{"a missing scope", []byte{0x02, 0x02}},
-		{"a missing name", []byte{0x02, 0x02, 0x01}},
-		{"a truncated name varint", []byte{0x02, 0x02, 0x01, 0xf0}},
-		{"a name longer than the buffer", []byte{0x02, 0x02, 0x01, 0x08, 'a'}},
-		{"a set-var with no value", []byte{0x01, 0x03, 0x01, 0x01, 'a'}},
-		{"a set-var with a truncated value", []byte{0x01, 0x03, 0x01, 0x01, 'a', 0x03}},
-		{"a set-var with a truncated string value", []byte{0x01, 0x03, 0x01, 0x01, 'a', 0x08, 0x09, 'x'}},
+		{"ShouldRefuseUnknownActionType", []byte{0x7f, 0x02, 0x01, 0x01, 'a'}},
+		{"ShouldRefuseSetVarWithUnsetVarArgumentCount", []byte{0x01, 0x02, 0x01, 0x01, 'a', 0x03, 0x09}},
+		{"ShouldRefuseUnsetVarWithSetVarArgumentCount", []byte{0x02, 0x03, 0x01, 0x01, 'a'}},
+		{"ShouldRefuseUnknownScope", []byte{0x02, 0x02, 0x7f, 0x01, 'a'}},
+		{"ShouldRefuseMissingArgumentCount", []byte{0x02}},
+		{"ShouldRefuseMissingScope", []byte{0x02, 0x02}},
+		{"ShouldRefuseMissingName", []byte{0x02, 0x02, 0x01}},
+		{"ShouldRefuseTruncatedNameLength", []byte{0x02, 0x02, 0x01, 0xf0}},
+		{"ShouldRefuseNameLongerThanBuffer", []byte{0x02, 0x02, 0x01, 0x08, 'a'}},
+		{"ShouldRefuseSetVarWithoutValue", []byte{0x01, 0x03, 0x01, 0x01, 'a'}},
+		{"ShouldRefuseSetVarWithTruncatedValue", []byte{0x01, 0x03, 0x01, 0x01, 'a', 0x03}},
+		{"ShouldRefuseSetVarWithTruncatedStringValue", []byte{0x01, 0x03, 0x01, 0x01, 'a', 0x08, 0x09, 'x'}},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := Unmarshal(tc.buf); err == nil {
-				t.Fatalf("expected an error for % x, got nil", tc.buf)
-			}
+			_, err := Unmarshal(tc.have)
+			assert.Error(t, err)
 		})
 	}
 }

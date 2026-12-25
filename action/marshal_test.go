@@ -5,21 +5,23 @@
 package action
 
 import (
-	"bytes"
 	"net"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestActionMarshalWireBytes(t *testing.T) {
-	tests := []struct {
-		name   string
-		action Action
-		expect []byte
+	testCases := []struct {
+		name     string
+		have     Action
+		expected []byte
 	}{
 		{
-			name:   "unset-var carries no value field",
-			action: NewUnsetVar(ScopeSession, "ip_score"),
-			expect: []byte{
+			"ShouldMarshalUnsetVarWithoutValue",
+			NewUnsetVar(ScopeSession, "ip_score"),
+			[]byte{
 				0x02,
 				0x02,
 				0x01,
@@ -27,9 +29,9 @@ func TestActionMarshalWireBytes(t *testing.T) {
 			},
 		},
 		{
-			name:   "set-var carries its value",
-			action: NewSetVar(ScopeSession, "ip_score", uint32(9)),
-			expect: []byte{
+			"ShouldMarshalSetVarWithValue",
+			NewSetVar(ScopeSession, "ip_score", uint32(9)),
+			[]byte{
 				0x01,
 				0x03,
 				0x01,
@@ -37,11 +39,10 @@ func TestActionMarshalWireBytes(t *testing.T) {
 				0x03, 0x09,
 			},
 		},
-
 		{
-			name:   "set-var carries an IPv4 value",
-			action: NewSetVar(ScopeSession, "client", net.ParseIP("192.0.2.1")),
-			expect: []byte{
+			"ShouldMarshalSetVarWithIPv4Value",
+			NewSetVar(ScopeSession, "client", net.ParseIP("192.0.2.1")),
+			[]byte{
 				0x01,
 				0x03,
 				0x01,
@@ -50,9 +51,9 @@ func TestActionMarshalWireBytes(t *testing.T) {
 			},
 		},
 		{
-			name:   "set-var carries an IPv6 value",
-			action: NewSetVar(ScopeSession, "client", net.ParseIP("2001:db8::1")),
-			expect: []byte{
+			"ShouldMarshalSetVarWithIPv6Value",
+			NewSetVar(ScopeSession, "client", net.ParseIP("2001:db8::1")),
+			[]byte{
 				0x01,
 				0x03,
 				0x01,
@@ -64,16 +65,11 @@ func TestActionMarshalWireBytes(t *testing.T) {
 		},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := tc.action.Marshal(make([]byte, 0))
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-
-			if !bytes.Equal(got, tc.expect) {
-				t.Fatalf("wire bytes mismatch\n got: % 02x\nwant: % 02x", got, tc.expect)
-			}
+			actual, err := tc.have.Marshal(make([]byte, 0))
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, actual)
 		})
 	}
 }
@@ -83,22 +79,13 @@ func TestActionMarshalConsecutiveUnsetVarsStayAligned(t *testing.T) {
 	second := NewUnsetVar(ScopeRequest, "b")
 
 	buf, err := first.Marshal(make([]byte, 0))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	require.NoError(t, err)
 
 	buf, err = second.Marshal(buf)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	require.NoError(t, err)
 
 	const entryLen = 5
 
-	if len(buf) != entryLen*2 {
-		t.Fatalf("expected %d bytes for two unset-var entries, got %d: % 02x", entryLen*2, len(buf), buf)
-	}
-
-	if got := buf[entryLen]; got != byte(TypeUnsetVar) {
-		t.Fatalf("second entry starts with %#02x, expected ACTION-TYPE %#02x", got, byte(TypeUnsetVar))
-	}
+	require.Len(t, buf, entryLen*2)
+	assert.Equal(t, byte(TypeUnsetVar), buf[entryLen])
 }
