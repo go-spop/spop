@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package worker
 
 import (
@@ -42,6 +46,7 @@ func TestWorkerClosesWhenAnAckCannotBeEncoded(t *testing.T) {
 
 func TestWorkerClosesWhenAnAckWriteFails(t *testing.T) {
 	client, server := net.Pipe()
+
 	t.Cleanup(func() { client.Close() })
 
 	conn := transport.NewConn(server)

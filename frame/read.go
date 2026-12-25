@@ -1,18 +1,18 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package frame
 
 import (
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"io"
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/varint"
 )
-
-// ErrFrameTooBig reports a frame whose declared length is above the maximum the
-// reader was given. Section 3.5 reserves status code 3 for this condition.
-var ErrFrameTooBig = errors.New("frame is too big")
 
 // Read decodes a frame of any type this package understands, bounded by
 // MaxFrameSize. Once a maximum has been negotiated with the peer, or the
@@ -31,16 +31,13 @@ func (f *Frame) Read(src io.Reader) error {
 // the two sets worth passing. A nil accept takes every type this package can
 // decode, which is what Read does.
 func (f *Frame) ReadLimit(src io.Reader, limit uint32, accept []Type) error {
-	var n int
-	var err error
-
 	limit = min(limit, MaxFrameSize)
 
-	n, err = io.ReadFull(src, f.tmp[:])
-	if err != nil {
+	if _, err := io.ReadFull(src, f.tmp[:]); err != nil {
 		if err == io.EOF {
 			return err
 		}
+
 		return fmt.Errorf("error read frame size, %w", err)
 	}
 
@@ -49,7 +46,7 @@ func (f *Frame) ReadLimit(src io.Reader, limit uint32, accept []Type) error {
 
 	// Drop packet that doesn't have defined frame type early, before allocating any buffers
 	// that way spurious connections (say someone calling curl on port) won't cause it to
-	// allocate gigabytes of RAM
+	// allocate gigabytes of RAM.
 	switch f.Type {
 	case TypeHAProxyHello, TypeHAProxyDisconnect, TypeNotify, TypeAgentHello, TypeAgentDisconnect, TypeAgentAck:
 	default:
@@ -72,83 +69,86 @@ func (f *Frame) ReadLimit(src io.Reader, limit uint32, accept []Type) error {
 
 	buf := make([]byte, f.Len-1)
 
-	n, err = io.ReadFull(src, buf)
-	if err != nil {
+	if _, err := io.ReadFull(src, buf); err != nil {
 		return fmt.Errorf("error read frame, %w", err)
-	}
-
-	if uint32(n) != f.Len-1 {
-		return fmt.Errorf("unexpected frame length %d, expect %d", n, f.Len)
 	}
 
 	f.Flags = binary.BigEndian.Uint32(buf[0:4])
 	buf = buf[4:]
 
+	var n int
+
 	f.StreamID, n = varint.Uvarint(buf)
 	if n < 0 {
 		return fmt.Errorf("truncated STREAM-ID varint")
 	}
+
 	buf = buf[n:]
 
 	f.FrameID, n = varint.Uvarint(buf)
 	if n < 0 {
 		return fmt.Errorf("truncated FRAME-ID varint")
 	}
+
 	buf = buf[n:]
 
+	return f.decodePayload(buf)
+}
+
+// decodePayload decodes the FRAME-PAYLOAD according to the type of the frame.
+func (f *Frame) decodePayload(buf []byte) (err error) {
 	switch f.Type {
 	case TypeHAProxyHello, TypeHAProxyDisconnect:
 		if err = f.KV.Unmarshal(buf); err != nil {
 			return err
 		}
-		// Each KV-VALUE carries its own TYPED-DATA type nibble, so the type of
-		// a received item is chosen by the peer. Assert rather than trust: a
-		// mistyped item is malformed input, not a value to convert.
-		if v, ok := f.KV.Get("healthcheck"); ok {
-			healthcheck, ok := v.(bool)
-			if !ok {
-				return fmt.Errorf("expected BOOLEAN for healthcheck, got %T", v)
-			}
-			f.Healthcheck = healthcheck
-		}
-		if v, ok := f.KV.Get("max-frame-size"); ok {
-			maxFrameSize, ok := v.(uint32)
-			if !ok {
-				return fmt.Errorf("expected UINT32 for max-frame-size, got %T", v)
-			}
-			f.MaxFrameSize = maxFrameSize
-		}
-		if v, ok := f.KV.Get("engine-id"); ok {
-			engineID, ok := v.(string)
-			if !ok {
-				return fmt.Errorf("expected STRING for engine-id, got %T", v)
-			}
-			f.EngineID = engineID
-		}
 
+		return f.decodeHello()
+
+	// Read decodes both directions: an agent only ever receives the HAProxy
+	// frames above, but the client in this module reads the replies, and a
+	// reader that rejected them would leave its caller no way to tell a
+	// well-formed reply from a broken one.
 	case TypeAgentHello, TypeAgentDisconnect:
-		// Read decodes both directions: an agent only ever receives the HAProxy
-		// frames above, but the client in this module reads the replies, and a
-		// reader that rejected them would leave its caller no way to tell a
-		// well-formed reply from a broken one.
-		if err = f.KV.Unmarshal(buf); err != nil {
-			return err
-		}
+		return f.KV.Unmarshal(buf)
 
 	case TypeNotify:
-		err = f.Messages.Decode(buf)
-		if err != nil {
-			return err
-		}
+		return f.Messages.Decode(buf)
 
 	case TypeAgentAck:
 		f.Actions, err = action.Unmarshal(buf)
-		if err != nil {
-			return err
-		}
+
+		return err
 
 	default:
 		return fmt.Errorf("unexpected frame type %d", f.Type)
+	}
+}
+
+// decodeHello takes the items of section 3.2.4 that have a field of their own.
+//
+// Each KV-VALUE carries its own TYPED-DATA type nibble, so the type of a
+// received item is chosen by the peer. Assert rather than trust: a mistyped item
+// is malformed input, not a value to convert.
+func (f *Frame) decodeHello() error {
+	var ok bool
+
+	if v, found := f.KV.Get("healthcheck"); found {
+		if f.Healthcheck, ok = v.(bool); !ok {
+			return fmt.Errorf("expected BOOLEAN for healthcheck, got %T", v)
+		}
+	}
+
+	if v, found := f.KV.Get("max-frame-size"); found {
+		if f.MaxFrameSize, ok = v.(uint32); !ok {
+			return fmt.Errorf("expected UINT32 for max-frame-size, got %T", v)
+		}
+	}
+
+	if v, found := f.KV.Get("engine-id"); found {
+		if f.EngineID, ok = v.(string); !ok {
+			return fmt.Errorf("expected STRING for engine-id, got %T", v)
+		}
 	}
 
 	return nil

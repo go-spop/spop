@@ -1,0 +1,15 @@
+version = 1
+
+SPDX-PackageName = "go-spop"
+SPDX-PackageSupplier = "The go-spop Authors"
+SPDX-PackageDownloadLocation = "https://github.com/go-spop/spop"
+
+[[annotations]]
+path = "**"
+precedence = "closest"
+
+[[annotations]]
+path = ["**/testdata/**", "**/go.sum"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 The go-spop Authors"
+SPDX-License-Identifier = "MIT"

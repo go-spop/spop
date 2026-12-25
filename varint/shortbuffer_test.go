@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package varint
 
 import (

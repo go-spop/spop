@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package worker
 
 import (
@@ -96,6 +101,7 @@ func (w *worker) writeFrame(f *frame.Frame) error {
 	}
 
 	buf := bytes.NewBuffer(make([]byte, 0))
+
 	n, err := f.Encode(buf)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errEncodeFrame, err)
@@ -105,7 +111,7 @@ func (w *worker) writeFrame(f *frame.Frame) error {
 	// is compared against the same quantity Read checks on the way in. This is
 	// the ceiling of the connection the NOTIFY arrived on: an ACK too big for
 	// that session is a handler error, not something to reroute past.
-	if length := uint32(n - frameLengthPrefix); length > w.frameLimit() {
+	if length := uint32(n - frameLengthPrefix); length > w.frameLimit() { //nolint:gosec
 		return fmt.Errorf("%w: %d exceeds the %d byte maximum", frame.ErrFrameTooBig, length, w.frameLimit())
 	}
 

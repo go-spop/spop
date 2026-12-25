@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package message
 
 import "testing"
@@ -37,6 +41,7 @@ func TestMessagesDecodeMalformed(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			m := NewMessages()
+
 			err := m.Decode(tc.input)
 			if err == nil {
 				t.Fatalf("expected an error, got nil (decoded %d messages)", m.Len())

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package frame
 
 import (
@@ -40,6 +44,7 @@ func TestFrameReadMalformed(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			f := NewFrame()
+
 			err := f.Read(bytes.NewReader(tc.input))
 			if err == nil {
 				t.Fatalf("expected an error, got nil")
@@ -65,6 +70,7 @@ func TestFrameReadLengthAboveMaxIsRejected(t *testing.T) {
 	input := []byte{0xff, 0xff, 0xff, 0xff, 0x01}
 
 	f := NewFrame()
+
 	err := f.Read(bytes.NewReader(input))
 	if err == nil {
 		t.Fatal("expected an error for a frame length above the maximum, got nil")

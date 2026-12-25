@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package agent
 
 import (
@@ -5,7 +10,6 @@ import (
 	"errors"
 	"net"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/go-spop/spop/logger"
@@ -13,25 +17,6 @@ import (
 	"github.com/go-spop/spop/transport"
 	"github.com/go-spop/spop/worker"
 )
-
-// ErrShutdown is what Serve returns once Shutdown has been called, so a caller
-// can tell a deliberate stop from a listener that broke.
-var ErrShutdown = errors.New("agent: shutdown")
-
-// Defaults for the deadlines that are on unless a caller turns them off. Both
-// fire only against a peer that has stalled, so a generous value costs nothing
-// and their absence pins a goroutine indefinitely.
-const (
-	DefaultHandshakeTimeout = 10 * time.Second
-	DefaultWriteTimeout     = 10 * time.Second
-)
-
-// DefaultMaxInFlight is the agent-side counterpart of HAProxy's
-// "max-waiting-frames" (SPOE 2.0 section 2.2), which defaults to 20. Matching
-// it means a conformant peer never reaches this limit; a peer that raised its
-// own, or ignores it, is throttled rather than allowed to spawn a goroutine
-// per pipelined NOTIFY.
-const DefaultMaxInFlight = 20
 
 // Option configures an Agent. Options are variadic so adding one never breaks
 // an existing New call.
@@ -100,6 +85,8 @@ func WithMaxConnections(n int) Option {
 	return func(a *Agent) { a.maxConnections = n }
 }
 
+// New returns an Agent that calls handler for every NOTIFY frame. The frame is
+// acknowledged when it returns, with the actions of the request.
 func New(handler func(context.Context, *request.Request), logger logger.Logger, opts ...Option) *Agent {
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -131,6 +118,7 @@ func New(handler func(context.Context, *request.Request), logger logger.Logger, 
 	return agent
 }
 
+// Agent is an SPOA: it serves the connections of HAProxy.
 type Agent struct {
 	handler  func(context.Context, *request.Request)
 	logger   logger.Logger
@@ -161,16 +149,6 @@ type Agent struct {
 	wg        sync.WaitGroup
 }
 
-// Accept backoff bounds, matching net/http.Server.Serve. A temporary accept
-// error is usually the descriptor table filling up, and retrying it as fast as
-// the CPU allows pins a core on top of the exhaustion that caused it;
-// starving the connections already being served of the very goroutine that
-// would run them.
-const (
-	minAcceptBackoff = 5 * time.Millisecond
-	maxAcceptBackoff = 1 * time.Second
-)
-
 func nextAcceptBackoff(d time.Duration) time.Duration {
 	if d == 0 {
 		return minAcceptBackoff
@@ -181,24 +159,6 @@ func nextAcceptBackoff(d time.Duration) time.Duration {
 	}
 
 	return d
-}
-
-// transientAcceptErrors are the accept failures a backoff can outlast: the
-// listener is intact and the resource it wants will be returned by the
-// connections already being served. Everything else ends Serve, because an
-// agent that cannot tell whether an error will clear should not retry it
-// forever.
-//
-// This is the list net.Error.Temporary reports, minus the guesswork: that
-// method is deprecated precisely because "temporary" was never well defined,
-// and it answers false for ENOBUFS and ENOMEM, which are exactly the
-// exhaustion this loop exists to ride out.
-var transientAcceptErrors = []error{
-	syscall.EINTR,
-	syscall.EMFILE,
-	syscall.ENFILE,
-	syscall.ENOBUFS,
-	syscall.ENOMEM,
 }
 
 // isTransientAcceptError reports whether Accept can be expected to succeed
@@ -269,6 +229,8 @@ func (agent *Agent) releaseConn() {
 	<-agent.connSlots
 }
 
+// Serve accepts connections from listener until that fails or Shutdown is called,
+// which makes it return ErrShutdown.
 func (agent *Agent) Serve(listener net.Listener) error {
 	if !agent.addListener(listener) {
 		return ErrShutdown
@@ -394,6 +356,7 @@ func (agent *Agent) Shutdown(ctx context.Context) error {
 	}
 
 	drained := make(chan struct{})
+
 	go func() {
 		agent.wg.Wait()
 		close(drained)

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package frame
 
 import (
@@ -9,31 +14,39 @@ import (
 func TestFrameRead(t *testing.T) {
 	r := bytes.NewBuffer(testFrame)
 	f := NewFrame()
+
 	err := f.Read(r)
 	if err != nil {
 		t.Fatal()
 	}
-	if int(f.FrameID) != 1 {
+
+	if f.FrameID != 1 {
 		t.Fatal("wrong FrameID")
 	}
-	if int(f.StreamID) != 542 {
+
+	if f.StreamID != 542 {
 		t.Fatal("wrong StreamID")
 	}
+
 	if f.Type != TypeNotify {
 		t.Fatal("wrong type")
 	}
+
 	messages := *f.Messages
 	if len(messages) != 1 {
 		t.Fatal("wrong messages len")
 	}
+
 	host, found := messages[0].KV.Get("host")
 	if !found {
 		t.Fatal("host not found")
 	}
+
 	hostString, ok := host.(string)
 	if !ok {
 		t.Fatal("error convert host to string")
 	}
+
 	if hostString != "domain.example.com" {
 		t.Fatal("wrong hostString")
 	}
@@ -58,11 +71,12 @@ func BenchmarkFrameRead(b *testing.B) {
 	for idx := range readers {
 		readers[idx] = bytes.NewBuffer(testFrame)
 	}
+
 	b.ReportAllocs()
 	b.ResetTimer()
+
 	for i := 0; i < b.N; i++ {
 		f := NewFrame()
 		_ = f.Read(readers[i])
 	}
-
 }

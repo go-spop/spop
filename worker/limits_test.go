@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package worker
 
 import (
@@ -20,6 +24,7 @@ func TestWorkerMaxInFlightBlocksTheNextNotify(t *testing.T) {
 
 	client, _, _ := startWorkerLimited(t, 2, func(context.Context, *request.Request) {
 		entered <- struct{}{}
+
 		<-release
 	})
 
@@ -43,6 +48,7 @@ func TestWorkerMaxInFlightBlocksTheNextNotify(t *testing.T) {
 	awaitEntries(t, entered, 1)
 
 	release <- struct{}{}
+
 	release <- struct{}{}
 
 	readAck(t, reader)
@@ -55,6 +61,7 @@ func TestWorkerMaxInFlightZeroDispatchesWithoutLimit(t *testing.T) {
 
 	client, _, _ := startWorkerLimited(t, 0, func(context.Context, *request.Request) {
 		entered <- struct{}{}
+
 		<-release
 	})
 
@@ -79,6 +86,7 @@ func TestWorkerAnswersAHAProxyDisconnectWhileSaturated(t *testing.T) {
 
 	client, _, _ := startWorkerLimited(t, 2, func(context.Context, *request.Request) {
 		entered <- struct{}{}
+
 		<-release
 	})
 
@@ -111,6 +119,7 @@ func TestWorkerDrainAbandonsANotifyWaitingForASlot(t *testing.T) {
 
 	client, conn, done := startWorkerLimited(t, 1, func(context.Context, *request.Request) {
 		entered <- struct{}{}
+
 		<-release
 	})
 

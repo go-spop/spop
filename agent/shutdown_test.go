@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package agent
 
 import (
@@ -37,6 +41,7 @@ func TestAgentShutdownDrainsAnInFlightHandler(t *testing.T) {
 	}
 
 	shutdown := make(chan error, 1)
+
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

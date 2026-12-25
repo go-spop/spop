@@ -1,26 +1,9 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package varint
-
-/*
-
-From SPOE spec:
-
-Variable-length integer (varint) are encoded using Peers encoding:
-
-
-       0  <= X < 240        : 1 byte  (7.875 bits)  [ XXXX XXXX ]
-      240 <= X < 2288       : 2 bytes (11 bits)     [ 1111 XXXX ] [ 0XXX XXXX ]
-     2288 <= X < 264432     : 3 bytes (18 bits)     [ 1111 XXXX ] [ 1XXX XXXX ]   [ 0XXX XXXX ]
-   264432 <= X < 33818864   : 4 bytes (25 bits)     [ 1111 XXXX ] [ 1XXX XXXX ]*2 [ 0XXX XXXX ]
- 33818864 <= X < 4328786160 : 5 bytes (32 bits)     [ 1111 XXXX ] [ 1XXX XXXX ]*3 [ 0XXX XXXX ]
- ...
-
-*/
-
-// MaxLen is the largest number of bytes PutUvarint can need. The first byte
-// carries 4 bits of the value and every byte after it carries 7, so a full
-// 64-bit value takes ceil((64-4)/7)+1 bytes. A destination buffer of this size
-// is never too small.
-const MaxLen = 10
 
 // PutUvarint encodes n into buf and returns the number of bytes written, or -1
 // if buf is too small to hold the whole encoding.
@@ -41,13 +24,13 @@ func PutUvarint(buf []byte, n uint64) int {
 		scratch[p] = byte(n)
 		p++
 	} else {
-		scratch[p] = byte(n) | 0xF0
+		scratch[p] = byte(n) | 0xF0 //nolint:gosec
 		p++
 
 		n = (n - 240) >> 4
 
 		for n >= 128 {
-			scratch[p] = byte(n) | 128
+			scratch[p] = byte(n) | 128 //nolint:gosec
 			n = (n - 128) >> 7
 
 			p++
@@ -66,32 +49,29 @@ func PutUvarint(buf []byte, n uint64) int {
 	return p
 }
 
+// Uvarint decodes the value at the start of buf and returns it with the number
+// of bytes it took, or -1 if buf ends before the value does.
 func Uvarint(buf []byte) (uint64, int) {
-	var p int
-
 	if len(buf) == 0 {
 		return 0, -1
 	}
 
-	n := uint64(buf[p])
+	n := uint64(buf[0])
 
 	if n < 240 {
 		return n, 1
 	}
 
-	r := uint(4)
+	shift := 4
 
-	for {
-		p++
-		if p >= len(buf) {
-			return 0, -1
-		}
-		n += uint64(buf[p]) << r
-		r += 7
-		if int64(buf[p]) < 128 {
-			break
+	for i, b := range buf[1:] {
+		n += uint64(b) << shift
+		shift += 7
+
+		if b < 128 {
+			return n, i + 2
 		}
 	}
 
-	return n, p + 1
+	return 0, -1
 }

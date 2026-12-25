@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package worker
 
 import (
@@ -87,7 +91,6 @@ func TestWorkerDispatchReportsFrameOwnership(t *testing.T) {
 			transferred, done, err := w.dispatch(f)
 
 			if transferred {
-
 				w.inflight.Wait()
 			} else {
 				frame.ReleaseFrame(f)
@@ -112,6 +115,7 @@ func newTestWorker(t *testing.T) *worker {
 	t.Helper()
 
 	client, server := net.Pipe()
+
 	t.Cleanup(func() { client.Close() })
 
 	go func() { _, _ = io.Copy(io.Discard, client) }()

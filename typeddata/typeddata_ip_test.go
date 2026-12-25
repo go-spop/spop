@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package typeddata
 
 import (
@@ -102,7 +106,7 @@ func TestEncodeIPRoundTrip(t *testing.T) {
 				t.Fatalf("expected %v, got %v", tc.want, decoded)
 			}
 
-			if !bytes.Equal(decoded, tc.want) {
+			if string(decoded) != string(tc.want) {
 				t.Fatalf("expected the exact bytes % x, got % x", tc.want, decoded)
 			}
 		})

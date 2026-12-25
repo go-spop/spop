@@ -1,6 +1,9 @@
-package logger
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
 
-var _ Logger = Channel{}
+package logger
 
 // LogMessage represents a single log message to be logger.
 //
@@ -25,9 +28,14 @@ func NewChannel(ch chan<- LogMessage) Channel {
 	return Channel{ch: ch}
 }
 
+// Errorf sends the message to the channel.
 func (c Channel) Errorf(format string, args ...any) {
 	c.ch <- LogMessage{
 		format: format,
 		args:   args,
 	}
 }
+
+var (
+	_ Logger = Channel{}
+)

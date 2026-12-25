@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package agent
 
 import (
@@ -117,6 +121,7 @@ func shutdownOnCleanup(t *testing.T, a *Agent) {
 func blockingHandler(entered chan<- struct{}, release <-chan struct{}) func(context.Context, *request.Request) {
 	return func(context.Context, *request.Request) {
 		entered <- struct{}{}
+
 		<-release
 	}
 }

@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package frame
 
 import (
@@ -9,6 +14,8 @@ import (
 	"github.com/go-spop/spop/varint"
 )
 
+// Encode writes the frame to dest with a single call of Write, and returns the
+// number of bytes dest took.
 func (f *Frame) Encode(dest io.Writer) (n int, err error) {
 	// Section 3.2 on the ABORT bit: "When it is set, the FIN bit must also be
 	// set." Checked before anything is assembled, so a rejected frame leaves
@@ -64,7 +71,6 @@ func (f *Frame) Encode(dest io.Writer) (n int, err error) {
 		if len(*f.Messages) > 0 {
 			err = fmt.Errorf("encoding Notify frame with Message isn't handled yet")
 			return
-
 		}
 	default:
 		err = fmt.Errorf("unexpected frame type %d", f.Type)
@@ -75,7 +81,7 @@ func (f *Frame) Encode(dest io.Writer) (n int, err error) {
 
 	// FRAME-LENGTH counts everything after itself, which is the quantity Read
 	// stores too, so both operations agree on what Len means.
-	f.Len = uint32(buf.Len() - frameLengthPrefix)
+	f.Len = uint32(buf.Len() - frameLengthPrefix) //nolint:gosec
 	binary.BigEndian.PutUint32(buf.Bytes()[:frameLengthPrefix], f.Len)
 
 	n, err = dest.Write(buf.Bytes())

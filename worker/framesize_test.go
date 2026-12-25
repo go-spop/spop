@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package worker
 
 import (
@@ -31,6 +35,7 @@ func TestWorkerAcceptsInboundFrameWithinNegotiatedSize(t *testing.T) {
 
 	disconnect := frame.AcquireFrame()
 	defer frame.ReleaseFrame(disconnect)
+
 	disconnect.Type = frame.TypeHAProxyDisconnect
 	disconnect.KV.Add("status-code", uint32(0))
 	disconnect.KV.Add("message", "goodbye")
@@ -59,6 +64,7 @@ func TestWorkerReportsOversizedAck(t *testing.T) {
 
 	notify := frame.AcquireFrame()
 	defer frame.ReleaseFrame(notify)
+
 	notify.Type = frame.TypeNotify
 	notify.StreamID = 1
 	notify.FrameID = 1
@@ -84,6 +90,7 @@ func TestWorkerWritesAckWithinNegotiatedSize(t *testing.T) {
 
 	notify := frame.AcquireFrame()
 	defer frame.ReleaseFrame(notify)
+
 	notify.Type = frame.TypeNotify
 	notify.StreamID = 1
 	notify.FrameID = 1

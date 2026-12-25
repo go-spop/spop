@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package worker
 
 import (
@@ -35,6 +39,7 @@ func TestWorkerCancelsHandlersWhenTheConnectionGoes(t *testing.T) {
 
 	notify := frame.AcquireFrame()
 	defer frame.ReleaseFrame(notify)
+
 	notify.Type = frame.TypeNotify
 	notify.StreamID = 1
 	notify.FrameID = 1

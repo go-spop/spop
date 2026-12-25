@@ -1,18 +1,16 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package request
 
 import (
-	"sync"
-
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/message"
 )
 
-var requestPool = sync.Pool{
-	New: func() any {
-		return newRequest()
-	},
-}
-
+// Request is a NOTIFY frame as a handler sees it, and what to answer it with.
 type Request struct {
 	EngineID string
 	StreamID uint64
@@ -38,6 +36,7 @@ func newRequest() *Request {
 	return m
 }
 
+// AcquireRequest returns an empty request from the pool.
 func AcquireRequest() *Request {
 	m := requestPool.Get()
 	if m == nil {
@@ -47,11 +46,13 @@ func AcquireRequest() *Request {
 	return m.(*Request)
 }
 
+// ReleaseRequest returns m to the pool. It must not be used afterwards.
 func ReleaseRequest(m *Request) {
 	m.Reset()
 	requestPool.Put(m)
 }
 
+// Reset empties the request.
 func (req *Request) Reset() {
 	// Dropped, not reset: see the field's comment. Dropping also stops a
 	// pooled Request from retaining a pointer into a frame that has since gone

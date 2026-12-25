@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package worker
 
 import (
@@ -117,7 +121,6 @@ func TestWorkerHandshakeRejectsUnsupportedVersion(t *testing.T) {
 }
 
 func TestWorkerHandshakeRejectsFrameSizeBelowTheFloor(t *testing.T) {
-
 	hello := helloWith(t,
 		kvItem{"supported-versions", "2.0"},
 		kvItem{"max-frame-size", uint32(255)},

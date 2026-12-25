@@ -1,19 +1,19 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package message
 
-import (
-	"errors"
-)
-
-var (
-	ErrMessageNotFound = errors.New("message not found")
-)
-
+// Messages is the LIST-OF-MESSAGES of a NOTIFY frame.
 type Messages []*Message
 
+// NewMessages returns an empty list.
 func NewMessages() *Messages {
 	return &Messages{}
 }
 
+// Reset releases every message and empties the list.
 func (m *Messages) Reset() {
 	for _, mes := range *m {
 		ReleaseMessage(mes)
@@ -22,6 +22,7 @@ func (m *Messages) Reset() {
 	*m = (*m)[:0]
 }
 
+// GetByName returns the first message called name, or ErrMessageNotFound.
 func (m *Messages) GetByName(name string) (*Message, error) {
 	for _, mes := range *m {
 		if mes.Name == name {
@@ -32,6 +33,7 @@ func (m *Messages) GetByName(name string) (*Message, error) {
 	return nil, ErrMessageNotFound
 }
 
+// GetByIndex returns the message at idx, or ErrMessageNotFound.
 func (m *Messages) GetByIndex(idx int) (*Message, error) {
 	if idx >= len(*m) {
 		return nil, ErrMessageNotFound
@@ -40,6 +42,7 @@ func (m *Messages) GetByIndex(idx int) (*Message, error) {
 	return (*m)[idx], nil
 }
 
+// Len returns the number of messages.
 func (m *Messages) Len() int {
 	return len(*m)
 }

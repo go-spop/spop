@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package worker
 
 import (
@@ -28,6 +32,7 @@ func TestWorkerAckAlwaysReturnsOnItsOwnConnection(t *testing.T) {
 
 	notify := frame.AcquireFrame()
 	defer frame.ReleaseFrame(notify)
+
 	notify.Type = frame.TypeNotify
 	notify.StreamID = 7
 	notify.FrameID = 9
@@ -65,6 +70,7 @@ func answerOneNotify(t *testing.T, conn net.Conn, reader *bufio.Reader, streamID
 
 	notify := frame.AcquireFrame()
 	defer frame.ReleaseFrame(notify)
+
 	notify.Type = frame.TypeNotify
 	notify.StreamID = streamID
 	notify.FrameID = frameID

@@ -1,75 +1,58 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package frame
 
 import (
-	"errors"
-	"sync"
-
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/message"
 	"github.com/go-spop/spop/payload/kv"
 )
 
-// FLAGS bits from SPOE 2.0 section 3.2.
-const (
-	flagFin   uint32 = 0x01
-	flagAbort uint32 = 0x02
-)
-
-// ErrAbortWithoutFin reports the one FLAGS combination section 3.2 forbids, at
-// docs/SPOE.txt:718: "When it is set, the FIN bit must also be set."
-var ErrAbortWithoutFin = errors.New("frame: ABORT set without FIN")
-
-type Type byte
-
-// MaxFrameSize bounds the frame length a peer may declare. SPOP negotiates the
-// working maximum during the HELLO handshake; this ceiling exists so that an
-// unvalidated length prefix can never size an allocation.
-const MaxFrameSize = 1 << 20
-
-// minFrameLen is the smallest legal frame body: the FRAME-TYPE byte plus the
-// 4-byte FLAGS field, before STREAM-ID and FRAME-ID.
-const minFrameLen = 5
-
-// frameLengthPrefix is the 4-byte FRAME-LENGTH field, which the length it
-// declares does not itself count.
-const frameLengthPrefix = 4
-
-const (
-	TypeUnset             Type = 0x00
-	TypeHAProxyHello      Type = 0x01
-	TypeHAProxyDisconnect Type = 0x02
-	TypeNotify            Type = 0x03
-	TypeAgentHello        Type = 0x65
-	TypeAgentDisconnect   Type = 0x66
-	TypeAgentAck          Type = 0x67
-)
-
-// FromHAProxy and FromAgent are the FRAME-TYPEs each side of section 3.2's
-// exchange sends. A reader given one of these refuses the other direction's
-// frames from the FRAME-TYPE byte alone, before a body is allocated or
-// decoded: an agent has no answer for an AGENT-ACK and a client has none for a
-// NOTIFY, so neither is worth the work of reading.
-var (
-	FromHAProxy = []Type{TypeHAProxyHello, TypeHAProxyDisconnect, TypeNotify}
-	FromAgent   = []Type{TypeAgentHello, TypeAgentDisconnect, TypeAgentAck}
-)
-
-var framePool = sync.Pool{
-	New: func() any {
-		return NewFrame()
-	},
-}
-
+// AcquireFrame returns an empty frame from the pool.
 func AcquireFrame() *Frame {
 	return framePool.Get().(*Frame)
 }
 
+// ReleaseFrame returns frame to the pool, with its messages. None of it can be
+// used afterwards.
 func ReleaseFrame(frame *Frame) {
 	frame.Reset()
 	framePool.Put(frame)
 }
 
-// Frame describe frame struct
+// Type is the FRAME-TYPE of section 3.2.2.
+type Type byte
+
+// The frame types of section 3.2.2.
+const (
+	// TypeUnset was that of all but the first frame of a fragmented payload.
+	TypeUnset Type = 0x00
+
+	// TypeHAProxyHello opens a connection.
+	TypeHAProxyHello Type = 0x01
+
+	// TypeHAProxyDisconnect is how HAProxy closes one, or answers a
+	// TypeAgentDisconnect.
+	TypeHAProxyDisconnect Type = 0x02
+
+	// TypeNotify has the messages for an agent.
+	TypeNotify Type = 0x03
+
+	// TypeAgentHello answers a TypeHAProxyHello.
+	TypeAgentHello Type = 0x65
+
+	// TypeAgentDisconnect is sent by an agent just before it closes a connection.
+	TypeAgentDisconnect Type = 0x66
+
+	// TypeAgentAck answers a TypeNotify.
+	TypeAgentAck Type = 0x67
+)
+
+// Frame is a frame of any type. Which of KV, Messages and Actions is used depends
+// on the type.
 type Frame struct {
 	Len          uint32
 	Type         Type
@@ -88,7 +71,7 @@ type Frame struct {
 }
 
 // NewFrame creates and returns new Frame
-// Fin byte in Flags already set
+// Fin byte in Flags already set.
 func NewFrame() *Frame {
 	f := &Frame{
 		Flags:    flagFin,
@@ -99,6 +82,7 @@ func NewFrame() *Frame {
 	return f
 }
 
+// Reset empties the frame.
 func (f *Frame) Reset() {
 	f.Len = 0
 	f.Type = 0
@@ -114,12 +98,12 @@ func (f *Frame) Reset() {
 	f.KV.Reset()
 }
 
-// IsFin returns true, if frame has flag 'FIN'
+// IsFin returns true, if the frame has the FIN flag..
 func (f *Frame) IsFin() bool {
 	return f.Flags&flagFin > 0
 }
 
-// IsAbort returns true, if frame has flag 'ABORT'
+// IsAbort returns true, if the frame has the ABORT flag..
 func (f *Frame) IsAbort() bool {
 	return f.Flags&flagAbort > 0
 }

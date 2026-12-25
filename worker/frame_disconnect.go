@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package worker
 
 import (
@@ -33,6 +38,7 @@ func (w *worker) sendAgentDisconnect(statusCode uint32, message string) error {
 	agentDisconnectFrame.KV.Add("message", message)
 
 	buf := &bytes.Buffer{}
+
 	_, err = agentDisconnectFrame.Encode(buf)
 	if err != nil {
 		return err

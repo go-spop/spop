@@ -1,16 +1,15 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Authors
+//
+// SPDX-License-Identifier: MIT
+
 package action
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/go-spop/spop/typeddata"
 	"github.com/go-spop/spop/varint"
 )
-
-// ErrMalformedAction reports a LIST-OF-ACTIONS that does not parse against
-// section 3.4's grammar.
-var ErrMalformedAction = errors.New("malformed action")
 
 // Unmarshal decodes a LIST-OF-ACTIONS.
 //
