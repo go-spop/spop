@@ -258,6 +258,12 @@ func forEachGodoc(t *testing.T, minimum, name string, fn func(t *testing.T, h *g
 
 		require.NoError(t, example.Process.Kill())
 		assert.Equal(t, http.StatusServiceUnavailable, h.get(t, "/", http.Header{"Cookie": {"session=john-secret"}}).StatusCode)
+
+		h = startGodoc(t, version, address, config, withoutErrors(t, engine))
+		assert.Equal(t, http.StatusUnauthorized, h.get(t, "/", http.Header{"Cookie": {"session=john-secret"}}).StatusCode)
+
+		_, hits := h.backend.request()
+		assert.Zero(t, hits)
 	})
 }
 
