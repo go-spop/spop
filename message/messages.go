@@ -35,7 +35,7 @@ func (m *Messages) GetByName(name string) (*Message, error) {
 
 // GetByIndex returns the message at idx, or ErrMessageNotFound.
 func (m *Messages) GetByIndex(idx int) (*Message, error) {
-	if idx >= len(*m) {
+	if idx < 0 || idx >= len(*m) {
 		return nil, ErrMessageNotFound
 	}
 
