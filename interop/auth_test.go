@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/headers"
+	"github.com/go-spop/spop/payload/kv"
 	"github.com/go-spop/spop/request"
 )
 
@@ -86,7 +87,7 @@ func TestAuth(t *testing.T) {
 func authenticate(t *testing.T) func(context.Context, *request.Request) {
 	return func(_ context.Context, req *request.Request) {
 		if m, err := req.Messages.GetByName("check-request"); err == nil {
-			authenticateRequest(t, req, m.KV.Get)
+			authenticateRequest(t, req, m.KV)
 
 			return
 		}
@@ -96,10 +97,11 @@ func authenticate(t *testing.T) func(context.Context, *request.Request) {
 			return
 		}
 
-		status, _ := m.KV.Get("status")
+		status, err := m.KV.GetAs[int64]("status")
+		assert.NoError(t, err)
 		req.Actions.SetVar(action.ScopeTransaction, "status", status)
 
-		list := parseHeaders(t, m.KV.Get)
+		list := parseHeaders(t, m.KV)
 		if list.Get("X-Internal") != "" {
 			remove, err := headers.NamesBytes("X-Internal")
 			assert.NoError(t, err)
@@ -108,13 +110,14 @@ func authenticate(t *testing.T) func(context.Context, *request.Request) {
 	}
 }
 
-func authenticateRequest(t *testing.T, req *request.Request, get func(string) (any, bool)) {
-	list := parseHeaders(t, get)
-	path, _ := get("path")
+func authenticateRequest(t *testing.T, req *request.Request, arguments *kv.KV) {
+	list := parseHeaders(t, arguments)
+	path, err := arguments.GetAs[string]("path")
+	assert.NoError(t, err)
 
 	switch list.Get("Cookie") {
 	case "":
-		req.Actions.SetVar(action.ScopeTransaction, "location", "https://auth.example.com/?rd="+path.(string))
+		req.Actions.SetVar(action.ScopeTransaction, "location", "https://auth.example.com/?rd="+path)
 	case "session=john":
 		remove, err := headers.NamesBytes("X-Forwarded-Secret")
 		assert.NoError(t, err)
@@ -135,10 +138,9 @@ func authenticateRequest(t *testing.T, req *request.Request, get func(string) (a
 	}
 }
 
-func parseHeaders(t *testing.T, get func(string) (any, bool)) headers.Headers {
-	value, _ := get("headers")
-	data, ok := value.([]byte)
-	assert.True(t, ok, "headers are %T", value)
+func parseHeaders(t *testing.T, arguments *kv.KV) headers.Headers {
+	data, err := arguments.GetAs[[]byte]("headers")
+	assert.NoError(t, err)
 
 	list, err := headers.Parse(data)
 	assert.NoError(t, err)

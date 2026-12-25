@@ -7,11 +7,14 @@ package frame
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
 
 	"github.com/go-spop/spop/action"
+	"github.com/go-spop/spop/payload/kv"
+	"github.com/go-spop/spop/typeddata"
 	"github.com/go-spop/spop/varint"
 )
 
@@ -137,28 +140,28 @@ func (f *Frame) decodePayload(buf []byte) (err error) {
 // Each KV-VALUE carries its own TYPED-DATA type nibble, so the type of a
 // received item is chosen by the peer. Assert rather than trust: a mistyped item
 // is malformed input, not a value to convert.
-func (f *Frame) decodeHello() error {
-	var ok bool
-
-	if v, found := f.KV.Get("healthcheck"); found {
-		if f.Healthcheck, ok = v.(bool); !ok {
-			return fmt.Errorf("expected BOOLEAN for healthcheck, got %T", v)
-		}
+func (f *Frame) decodeHello() (err error) {
+	if f.Healthcheck, err = optional[bool](f.KV, "healthcheck"); err != nil {
+		return err
 	}
 
-	if v, found := f.KV.Get("max-frame-size"); found {
-		if f.MaxFrameSize, ok = v.(uint32); !ok {
-			return fmt.Errorf("expected UINT32 for max-frame-size, got %T", v)
-		}
+	if f.MaxFrameSize, err = optional[uint32](f.KV, "max-frame-size"); err != nil {
+		return err
 	}
 
-	if v, found := f.KV.Get("engine-id"); found {
-		if f.EngineID, ok = v.(string); !ok {
-			return fmt.Errorf("expected STRING for engine-id, got %T", v)
-		}
+	f.EngineID, err = optional[string](f.KV, "engine-id")
+
+	return err
+}
+
+// optional returns the item called key, or the zero value if there is none.
+func optional[T typeddata.Decoded](list *kv.KV, key string) (T, error) {
+	value, err := list.GetAs[T](key)
+	if errors.Is(err, kv.ErrNotFound) {
+		return value, nil
 	}
 
-	return nil
+	return value, err
 }
 
 // acceptsType reports whether t is in accept. A nil accept is "no restriction"
