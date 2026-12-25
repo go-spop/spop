@@ -21,11 +21,23 @@ import (
 type Client struct {
 	conn   net.Conn
 	reader io.Reader
+	hello  hello
 }
 
 // NewClient create a new Client for an established connection.
-func NewClient(conn net.Conn) Client {
-	return Client{conn: conn, reader: bufio.NewReader(conn)}
+func NewClient(conn net.Conn, options ...Option) Client {
+	c := Client{
+		conn:   conn,
+		reader: bufio.NewReader(conn),
+		// Section 3.2.4 requires the "Major.Minor" format, not a bare major.
+		hello: hello{versions: "2.0", maxFrameSize: 16 * 1024},
+	}
+
+	for _, option := range options {
+		option(&c.hello)
+	}
+
+	return c
 }
 
 // Init initialize the client by sending the HAProxyHello frame.
@@ -36,10 +48,17 @@ func (c *Client) Init() error {
 	f.Type = frame.TypeHAProxyHello
 	f.StreamID = 0
 	f.FrameID = 0
-	// Section 3.2.4 requires the "Major.Minor" format, not a bare major.
-	f.KV.Add("supported-versions", "2.0")
-	f.KV.Add("max-frame-size", uint32(16*1024))
-	f.KV.Add("capabilities", "")
+	f.KV.Add("supported-versions", c.hello.versions)
+	f.KV.Add("max-frame-size", c.hello.maxFrameSize)
+	f.KV.Add("capabilities", c.hello.capabilities)
+
+	if c.hello.engineID != "" {
+		f.KV.Add("engine-id", c.hello.engineID)
+	}
+
+	if c.hello.healthcheck {
+		f.KV.Add("healthcheck", true)
+	}
 
 	err := c.send(f)
 	if err != nil {
