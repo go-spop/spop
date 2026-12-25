@@ -7,10 +7,11 @@ package frame
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
 	"fmt"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFrameEncodeWritesTheWholeFrameInOneCall(t *testing.T) {
@@ -20,17 +21,9 @@ func TestFrameEncodeWritesTheWholeFrameInOneCall(t *testing.T) {
 	w := &countingWriter{}
 
 	n, err := f.Encode(w)
-	if err != nil {
-		t.Fatalf("encoding: %v", err)
-	}
-
-	if w.writes != 1 {
-		t.Fatalf("expected the frame to go out in 1 write, got %d", w.writes)
-	}
-
-	if n != w.buf.Len() {
-		t.Fatalf("Encode reported %d bytes, the writer received %d", n, w.buf.Len())
-	}
+	require.NoError(t, err)
+	assert.Equal(t, 1, w.writes)
+	assert.Equal(t, w.buf.Len(), n)
 }
 
 func TestFrameEncodeReportsTheAttemptedByteCount(t *testing.T) {
@@ -40,24 +33,14 @@ func TestFrameEncodeReportsTheAttemptedByteCount(t *testing.T) {
 	var sized bytes.Buffer
 
 	total, err := f.Encode(&sized)
-	if err != nil {
-		t.Fatalf("sizing encode: %v", err)
-	}
+	require.NoError(t, err)
 
 	const accepted = 3
 
 	n, err := f.Encode(&errAfter{limit: accepted})
-	if !errors.Is(err, errWriterFailed) {
-		t.Fatalf("expected the writer's error to survive, got %v", err)
-	}
-
-	if n != accepted {
-		t.Fatalf("expected the %d bytes actually written to be reported, got %d", accepted, n)
-	}
-
-	if want := fmt.Sprintf("expect %d", total); !strings.Contains(err.Error(), want) {
-		t.Fatalf("expected the error to report %q, got %q", want, err.Error())
-	}
+	require.ErrorIs(t, err, errWriterFailed)
+	assert.Equal(t, accepted, n)
+	assert.ErrorContains(t, err, fmt.Sprintf("expect %d", total))
 }
 
 func TestFrameEncodeRecordsTheFrameLength(t *testing.T) {
@@ -67,19 +50,9 @@ func TestFrameEncodeRecordsTheFrameLength(t *testing.T) {
 	var buf bytes.Buffer
 
 	n, err := f.Encode(&buf)
-	if err != nil {
-		t.Fatalf("encoding: %v", err)
-	}
-
-	wire := binary.BigEndian.Uint32(buf.Bytes()[0:4])
-
-	if f.Len != wire {
-		t.Fatalf("expected Frame.Len %d to match the wire prefix %d", f.Len, wire)
-	}
-
-	if int(f.Len) != n-4 {
-		t.Fatalf("expected Frame.Len %d to be the %d bytes written less the prefix", f.Len, n)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, binary.BigEndian.Uint32(buf.Bytes()[0:4]), f.Len)
+	assert.Equal(t, n-4, int(f.Len))
 }
 
 func TestFrameEncodeLengthAgreesWithRead(t *testing.T) {
@@ -88,20 +61,14 @@ func TestFrameEncodeLengthAgreesWithRead(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	if _, err := f.Encode(&buf); err != nil {
-		t.Fatalf("encoding: %v", err)
-	}
+	_, err := f.Encode(&buf)
+	require.NoError(t, err)
 
-	got := NewFrame()
-	defer ReleaseFrame(got)
+	actual := NewFrame()
+	defer ReleaseFrame(actual)
 
-	if err := got.Read(&buf); err != nil {
-		t.Fatalf("reading it back: %v", err)
-	}
-
-	if got.Len != f.Len {
-		t.Fatalf("Read reported length %d, Encode recorded %d", got.Len, f.Len)
-	}
+	require.NoError(t, actual.Read(&buf))
+	assert.Equal(t, f.Len, actual.Len)
 }
 
 type countingWriter struct {
@@ -118,8 +85,6 @@ func (w *countingWriter) Write(p []byte) (int, error) {
 type errAfter struct {
 	limit int
 }
-
-var errWriterFailed = errors.New("writer failed")
 
 func (w *errAfter) Write(p []byte) (int, error) {
 	if len(p) <= w.limit {

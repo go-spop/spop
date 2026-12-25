@@ -8,6 +8,9 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/go-spop/spop/action"
 )
 
@@ -18,37 +21,16 @@ func TestFrameReadAgentHello(t *testing.T) {
 	f.KV.Add("max-frame-size", uint32(16384))
 	f.KV.Add("capabilities", "pipelining")
 
-	buf := &bytes.Buffer{}
-	if _, err := f.Encode(buf); err != nil {
-		t.Fatalf("encoding: %v", err)
-	}
+	actual := encodeThenRead(t, f)
+	assert.Equal(t, TypeAgentHello, actual.Type)
 
-	got := NewFrame()
-	if err := got.Read(buf); err != nil {
-		t.Fatalf("reading: %v", err)
-	}
+	version, ok := actual.KV.Get("version")
+	assert.True(t, ok)
+	assert.Equal(t, "2.0", version)
 
-	if got.Type != TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO, got frame type %d", got.Type)
-	}
-
-	version, ok := got.KV.Get("version")
-	if !ok {
-		t.Fatal("the AGENT-HELLO carried no version")
-	}
-
-	if version != "2.0" {
-		t.Fatalf("expected version 2.0, got %v", version)
-	}
-
-	capabilities, ok := got.KV.Get("capabilities")
-	if !ok {
-		t.Fatal("the AGENT-HELLO carried no capabilities")
-	}
-
-	if capabilities != "pipelining" {
-		t.Fatalf("expected capabilities pipelining, got %v", capabilities)
-	}
+	capabilities, ok := actual.KV.Get("capabilities")
+	assert.True(t, ok)
+	assert.Equal(t, "pipelining", capabilities)
 }
 
 func TestFrameReadAgentDisconnect(t *testing.T) {
@@ -57,24 +39,11 @@ func TestFrameReadAgentDisconnect(t *testing.T) {
 	f.KV.Add("status-code", uint32(3))
 	f.KV.Add("message", "frame is too big")
 
-	buf := &bytes.Buffer{}
-	if _, err := f.Encode(buf); err != nil {
-		t.Fatalf("encoding: %v", err)
-	}
+	actual := encodeThenRead(t, f)
 
-	got := NewFrame()
-	if err := got.Read(buf); err != nil {
-		t.Fatalf("reading: %v", err)
-	}
-
-	code, ok := got.KV.Get("status-code")
-	if !ok {
-		t.Fatal("the AGENT-DISCONNECT carried no status-code")
-	}
-
-	if code != uint32(3) {
-		t.Fatalf("expected status-code 3, got %v", code)
-	}
+	code, ok := actual.KV.Get("status-code")
+	assert.True(t, ok)
+	assert.Equal(t, uint32(3), code)
 }
 
 func TestFrameReadAgentAck(t *testing.T) {
@@ -87,31 +56,17 @@ func TestFrameReadAgentAck(t *testing.T) {
 		action.NewUnsetVar(action.ScopeRequest, "stale"),
 	}
 
-	buf := &bytes.Buffer{}
-	if _, err := f.Encode(buf); err != nil {
-		t.Fatalf("encoding: %v", err)
-	}
+	actual := encodeThenRead(t, f)
+	assert.Equal(t, uint64(7), actual.StreamID)
+	assert.Equal(t, uint64(9), actual.FrameID)
+	require.Len(t, actual.Actions, 2)
 
-	got := NewFrame()
-	if err := got.Read(buf); err != nil {
-		t.Fatalf("reading: %v", err)
-	}
+	assert.Equal(t, action.TypeSetVar, actual.Actions[0].Type)
+	assert.Equal(t, "ip_score", actual.Actions[0].Name)
+	assert.Equal(t, uint32(42), actual.Actions[0].Value)
 
-	if got.StreamID != 7 || got.FrameID != 9 {
-		t.Fatalf("expected STREAM-ID 7 and FRAME-ID 9, got %d and %d", got.StreamID, got.FrameID)
-	}
-
-	if len(got.Actions) != 2 {
-		t.Fatalf("expected 2 actions, got %d", len(got.Actions))
-	}
-
-	if got.Actions[0].Type != action.TypeSetVar || got.Actions[0].Name != "ip_score" || got.Actions[0].Value != uint32(42) {
-		t.Fatalf("unexpected first action: %+v", got.Actions[0])
-	}
-
-	if got.Actions[1].Type != action.TypeUnsetVar || got.Actions[1].Name != "stale" {
-		t.Fatalf("unexpected second action: %+v", got.Actions[1])
-	}
+	assert.Equal(t, action.TypeUnsetVar, actual.Actions[1].Type)
+	assert.Equal(t, "stale", actual.Actions[1].Name)
 }
 
 func TestFrameReadAgentAckWithMalformedActions(t *testing.T) {
@@ -121,8 +76,22 @@ func TestFrameReadAgentAckWithMalformedActions(t *testing.T) {
 	buf.Write([]byte{0, 0, 0, byte(len(body))}) //nolint:gosec
 	buf.Write(body)
 
-	got := NewFrame()
-	if err := got.Read(buf); err == nil {
-		t.Fatal("expected an error for a malformed LIST-OF-ACTIONS, got nil")
-	}
+	actual := NewFrame()
+
+	assert.Error(t, actual.Read(buf))
+}
+
+func encodeThenRead(t *testing.T, f *Frame) *Frame {
+	t.Helper()
+
+	buf := &bytes.Buffer{}
+
+	_, err := f.Encode(buf)
+	require.NoError(t, err)
+
+	actual := NewFrame()
+
+	require.NoError(t, actual.Read(buf))
+
+	return actual
 }
