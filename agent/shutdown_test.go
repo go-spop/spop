@@ -8,8 +8,10 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"net"
+	"sync"
 	"testing"
 	"time"
 
@@ -147,6 +149,27 @@ func TestAgentTrackRefusesOnceDraining(t *testing.T) {
 	assert.False(t, a.track(transport.NewConn(server)))
 }
 
+func TestAgentShutdownWithClosedConnection(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	defer listener.Close()
+
+	conn, err := net.Dial("tcp", listener.Addr().String())
+	require.NoError(t, err)
+
+	log := &recordingLogger{}
+	a := New(noopHandler, log)
+	c := transport.NewConn(conn)
+
+	require.True(t, a.track(c))
+	require.NoError(t, conn.Close())
+	time.AfterFunc(10*time.Millisecond, func() { a.forget(c) })
+
+	require.NoError(t, a.Shutdown(t.Context()))
+	assert.Empty(t, log.all())
+}
+
 func TestAgentShutdownWithNoConnections(t *testing.T) {
 	a := New(noopHandler, logger.NewNop())
 
@@ -241,4 +264,23 @@ func sendNotify(t *testing.T, conn net.Conn) {
 
 	_, err := notify.Encode(conn)
 	require.NoError(t, err)
+}
+
+type recordingLogger struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+func (l *recordingLogger) Errorf(format string, args ...any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	l.lines = append(l.lines, fmt.Sprintf(format, args...))
+}
+
+func (l *recordingLogger) all() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return append([]string(nil), l.lines...)
 }

@@ -356,7 +356,8 @@ func (agent *Agent) Shutdown(ctx context.Context) error {
 	// Wake every read loop without touching the socket's writability, so a
 	// woken worker can still write the ACKs it owes and its goodbye.
 	for _, c := range conns {
-		if err := c.SetReadDeadline(time.Now()); err != nil {
+		// A connection can close by itself in the meantime, and needs no waking then.
+		if err := c.SetReadDeadline(time.Now()); err != nil && !errors.Is(err, net.ErrClosed) {
 			agent.logger.Errorf("wake read loop: %v", err)
 		}
 	}
