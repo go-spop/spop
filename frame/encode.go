@@ -72,10 +72,11 @@ func (f *Frame) Encode(dest io.Writer) (n int, err error) {
 			}
 		}
 	case TypeNotify:
-		if len(*f.Messages) > 0 {
-			err = fmt.Errorf("encoding Notify frame with Message isn't handled yet")
+		payload, err = f.Messages.Encode(nil)
+		if err != nil {
 			return
 		}
+
 	default:
 		err = fmt.Errorf("unexpected frame type %d", f.Type)
 		return

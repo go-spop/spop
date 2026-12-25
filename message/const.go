@@ -11,3 +11,6 @@ var messagePool = sync.Pool{
 		return newMessage()
 	},
 }
+
+// maxArgs is the highest value of NB-ARGS, which is one byte (section 3.2).
+const maxArgs = 255
