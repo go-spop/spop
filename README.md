@@ -64,17 +64,17 @@ return a.Serve(listener)
 
 Legend: ✅ supported, ❌ not supported.
 
-| Feature                                                                                               | Status | Notes                                                               |
-| ----------------------------------------------------------------------------------------------------- | :----: | ------------------------------------------------------------------- |
-| [Section 3.1: Data types](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L635)           |   ✅   | All types. `any` in Go, with `net.IP` for addresses                 |
-| [Section 3.2: Frames](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L673)               |   ✅   | Up to the agreed `max-frame-size`                                   |
-| [Section 3.2.1: Pipelining](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L736)         |   ✅   | `agent.WithMaxInFlight` limits the requests at once on a connection |
-| [Section 3.2.4: Handshake](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L860)          |   ✅   | SPOP 2.0, with `max-frame-size` and health checks                   |
-| [Section 3.2.8: Disconnects](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L956)        |   ✅   | In both directions                                                  |
-| [Section 3.3: Events and messages](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1002) |   ✅   |                                                                     |
-| [Section 3.4: Actions](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1053)             |   ✅   | `SetVar` and `UnsetVar` in all scopes                               |
-| [Section 3.5: Errors](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1102)              |   ✅   |                                                                     |
-| Fragmentation and `async`                                                                             |   ❌   | HAProxy 3.1 removed both                                            |
+| Feature                                                                                               | Status | Notes                                                                            |
+| ----------------------------------------------------------------------------------------------------- | :----: | -------------------------------------------------------------------------------- |
+| [Section 3.1: Data types](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L635)           |   ✅   | All types. `any` in Go, with `net.IP` for addresses                              |
+| [Section 3.2: Frames](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L673)               |   ✅   | Up to the agreed `max-frame-size`. Frames without FIN are refused with status 10 |
+| [Section 3.2.1: Pipelining](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L736)         |   ✅   | `agent.WithMaxInFlight` limits the requests at once on a connection              |
+| [Section 3.2.4: Handshake](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L860)          |   ✅   | SPOP 2.0, with `max-frame-size` and health checks                                |
+| [Section 3.2.8: Disconnects](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L956)        |   ✅   | In both directions                                                               |
+| [Section 3.3: Events and messages](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1002) |   ✅   |                                                                                  |
+| [Section 3.4: Actions](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1053)             |   ✅   | `SetVar` and `UnsetVar` in all scopes                                            |
+| [Section 3.5: Errors](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1102)              |   ✅   |                                                                                  |
+| Fragmentation and `async`                                                                             |   ❌   | HAProxy 3.1 removed both                                                         |
 
 ## Compatibility
 

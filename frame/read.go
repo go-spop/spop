@@ -76,6 +76,12 @@ func (f *Frame) ReadLimit(src io.Reader, limit uint32, accept []Type) error {
 	f.Flags = binary.BigEndian.Uint32(buf[0:4])
 	buf = buf[4:]
 
+	// Refused before the payload is decoded: a fragment can end between two
+	// messages, and would then pass for a NOTIFY that has all of them.
+	if !f.IsFin() {
+		return ErrFragmented
+	}
+
 	var n int
 
 	f.StreamID, n = varint.Uvarint(buf)

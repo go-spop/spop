@@ -24,6 +24,10 @@ func (f *Frame) Encode(dest io.Writer) (n int, err error) {
 		return 0, ErrAbortWithoutFin
 	}
 
+	if !f.IsFin() {
+		return 0, ErrFragmented
+	}
+
 	buf := bytes.Buffer{}
 
 	// Reserve the FRAME-LENGTH prefix. Its value is only known once the payload
