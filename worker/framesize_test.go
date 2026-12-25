@@ -7,9 +7,7 @@ package worker
 import (
 	"bufio"
 	"context"
-	"io"
 	"net"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -51,33 +49,11 @@ func TestWorkerAcceptsInboundFrameWithinNegotiatedSize(t *testing.T) {
 	assert.Equal(t, uint32(0), code)
 }
 
-func TestWorkerReportsOversizedAck(t *testing.T) {
-	handler := func(_ context.Context, r *request.Request) {
-		r.Actions.SetVar(action.ScopeSession, "big", strings.Repeat("x", negotiatedSize*2))
-	}
-
-	conn := startWorkerWith(t, handler)
-	reader := completeHandshake(t, conn)
-
-	notify := frame.AcquireFrame()
-	defer frame.ReleaseFrame(notify)
-
-	notify.Type = frame.TypeNotify
-	notify.StreamID = 1
-	notify.FrameID = 1
-
-	_, err := notify.Encode(conn)
-	require.NoError(t, err)
-
-	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeFrameTooBig)
-
-	_, err = reader.ReadByte()
-	require.ErrorIs(t, err, io.EOF)
-}
-
 func TestWorkerWritesAckWithinNegotiatedSize(t *testing.T) {
-	handler := func(_ context.Context, r *request.Request) {
+	handler := func(_ context.Context, r *request.Request) error {
 		r.Actions.SetVar(action.ScopeSession, "small", "ok")
+
+		return nil
 	}
 
 	conn := startWorkerWith(t, handler)

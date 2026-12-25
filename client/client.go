@@ -150,6 +150,7 @@ func (c *Client) send(f *frame.Frame) error {
 }
 
 // Notify sends a NOTIFY frame without messages and waits for it to be acknowledged.
+// It doesn't look at the actions, so it can't tell whether the request failed.
 func (c *Client) Notify() error {
 	_, err := c.Send(1, 1, message.NewMessages())
 
@@ -160,6 +161,9 @@ func (c *Client) Notify() error {
 // that answers it. It returns a DisconnectError if the agent disconnects instead, and
 // frame.ErrFrameTooBig without sending anything if the agent doesn't accept that size.
 // Nil is the same as no messages.
+//
+// An agent can answer a request that failed with an ACK as well, as package agent does.
+// That is no error here: look for the variable for errors in the actions.
 func (c *Client) Send(streamID, frameID uint64, messages *message.Messages) (action.Actions, error) {
 	f := frame.AcquireFrame()
 	defer frame.ReleaseFrame(f)

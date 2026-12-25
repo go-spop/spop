@@ -35,7 +35,7 @@ HAProxy lets requests through when an agent fails, unless its configuration says
 | `http-request deny unless { var(txn.auth.allow) -m bool }`             | **Requests get through** when the agent is down or slow            |
 | `http-request del-header` for each header the backend trusts           | **Anyone can say who they are**                                    |
 | `http-response deny unless { var(txn.auth.checked) -m bool }`          | Responses get through unchanged when the agent fails at that point |
-| [`Request.Check`](haproxy.md#answers-that-are-too-big) in the handler  | One answer that is too big fails other requests too                |
+| `option set-on-error error`, the name that the agent uses too          | Rules for errors only see those of handlers, and no timeouts       |
 | `no option send-frag-payload`, for 3.0 and older                       | A question that is too big waits for the timeout                   |
 
 The [example](../../examples/auth) has the first four.

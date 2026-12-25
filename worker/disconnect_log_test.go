@@ -45,7 +45,7 @@ func TestWorkerLogsDisconnect(t *testing.T) {
 			go func() {
 				defer close(done)
 
-				Handle(transport.NewConn(server), Config{Handler: func(context.Context, *request.Request) {}, Logger: &log})
+				Handle(transport.NewConn(server), Config{Handler: func(context.Context, *request.Request) error { return nil }, Logger: &log})
 			}()
 
 			reader := bufio.NewReader(conn)
@@ -83,7 +83,7 @@ func TestWorkerAnswersDisconnectBeforeItLogs(t *testing.T) {
 	log := waitingLogger{make(chan struct{})}
 	defer close(log.release)
 
-	go Handle(transport.NewConn(server), Config{Handler: func(context.Context, *request.Request) {}, Logger: log})
+	go Handle(transport.NewConn(server), Config{Handler: func(context.Context, *request.Request) error { return nil }, Logger: log})
 
 	reader := bufio.NewReader(conn)
 

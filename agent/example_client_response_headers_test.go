@@ -185,10 +185,10 @@ func Example_clientResponseHeaders() {
 
 // setResponseHeaders sets txn.auth.login or txn.auth.allow, and the headers of the
 // response in txn.auth.response_headers.
-func setResponseHeaders(_ context.Context, req *request.Request) {
+func setResponseHeaders(_ context.Context, req *request.Request) error {
 	m, err := req.Messages.GetByName("check-request")
 	if err != nil {
-		return
+		return err
 	}
 
 	host, _ := m.KV.GetAs[string]("host")
@@ -196,12 +196,12 @@ func setResponseHeaders(_ context.Context, req *request.Request) {
 
 	data, err := m.KV.GetAs[[]byte]("headers")
 	if err != nil {
-		return
+		return err
 	}
 
 	list, err := headers.Parse(data)
 	if err != nil {
-		return
+		return err
 	}
 
 	var response headers.Headers
@@ -223,9 +223,11 @@ func setResponseHeaders(_ context.Context, req *request.Request) {
 
 	encoded, err := response.Bytes()
 	if err != nil {
-		return
+		return err
 	}
 
 	req.Actions.SetVar(action.ScopeTransaction, result, true)
 	req.Actions.SetVar(action.ScopeTransaction, "response_headers", encoded)
+
+	return nil
 }

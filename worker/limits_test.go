@@ -26,10 +26,12 @@ func TestWorkerMaxInFlightBlocksTheNextNotify(t *testing.T) {
 		entered := make(chan struct{}, 3)
 		release := make(chan struct{}, 3)
 
-		client, _, _ := startWorkerLimited(t, 2, func(context.Context, *request.Request) {
+		client, _, _ := startWorkerLimited(t, 2, func(context.Context, *request.Request) error {
 			entered <- struct{}{}
 
 			<-release
+
+			return nil
 		})
 
 		reader := completeDefaultHandshake(t, client)
@@ -64,10 +66,12 @@ func TestWorkerMaxInFlightZeroDispatchesWithoutLimit(t *testing.T) {
 	entered := make(chan struct{}, 3)
 	release := make(chan struct{})
 
-	client, _, _ := startWorkerLimited(t, 0, func(context.Context, *request.Request) {
+	client, _, _ := startWorkerLimited(t, 0, func(context.Context, *request.Request) error {
 		entered <- struct{}{}
 
 		<-release
+
+		return nil
 	})
 
 	reader := completeDefaultHandshake(t, client)
@@ -89,10 +93,12 @@ func TestWorkerAnswersAHAProxyDisconnectWhileSaturated(t *testing.T) {
 	entered := make(chan struct{}, 2)
 	release := make(chan struct{})
 
-	client, _, _ := startWorkerLimited(t, 2, func(context.Context, *request.Request) {
+	client, _, _ := startWorkerLimited(t, 2, func(context.Context, *request.Request) error {
 		entered <- struct{}{}
 
 		<-release
+
+		return nil
 	})
 
 	t.Cleanup(func() { close(release) })
@@ -121,10 +127,12 @@ func TestWorkerDrainAbandonsANotifyWaitingForASlot(t *testing.T) {
 	entered := make(chan struct{}, 2)
 	release := make(chan struct{})
 
-	client, conn, done := startWorkerLimited(t, 1, func(context.Context, *request.Request) {
+	client, conn, done := startWorkerLimited(t, 1, func(context.Context, *request.Request) error {
 		entered <- struct{}{}
 
 		<-release
+
+		return nil
 	})
 
 	reader := completeDefaultHandshake(t, client)
@@ -155,7 +163,7 @@ func TestWorkerDrainAbandonsANotifyWaitingForASlot(t *testing.T) {
 	}
 }
 
-func startWorkerLimited(t *testing.T, maxInFlight int, handler func(context.Context, *request.Request)) (net.Conn, *transport.Conn, chan struct{}) {
+func startWorkerLimited(t *testing.T, maxInFlight int, handler func(context.Context, *request.Request) error) (net.Conn, *transport.Conn, chan struct{}) {
 	t.Helper()
 
 	client, server := net.Pipe()

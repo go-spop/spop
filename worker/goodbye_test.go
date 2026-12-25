@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/request"
@@ -36,14 +37,8 @@ func TestWorkerWritesNothingAfterTheAgentDisconnect(t *testing.T) {
 		assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeNormal)
 		<-sent
 
-		ack := frame.AcquireFrame()
-		defer frame.ReleaseFrame(ack)
-
-		ack.Type = frame.TypeAgentAck
-		ack.StreamID = 7
-		ack.FrameID = 9
-
-		require.ErrorIs(t, w.writeFrame(ack), errAfterDisconnect)
+		require.ErrorIs(t, w.sendAck(notifyFrame(t), nil), errAfterDisconnect)
+		require.ErrorIs(t, w.sendAck(notifyFrame(t), action.Actions{action.NewSetVar(action.ScopeTransaction, "url", struct{}{})}), errAfterDisconnect)
 
 		assertNoFrame(t, client, reader)
 	})
@@ -53,15 +48,10 @@ func TestWorkerWritesAnAckBeforeTheAgentDisconnect(t *testing.T) {
 	client, w := newObservedWorker(t)
 	reader := bufio.NewReader(client)
 
-	ack := frame.AcquireFrame()
-	defer frame.ReleaseFrame(ack)
-
-	ack.Type = frame.TypeAgentAck
-	ack.StreamID = 7
-	ack.FrameID = 9
-
 	written := make(chan error, 1)
-	go func() { written <- w.writeFrame(ack) }()
+	have := notifyFrame(t)
+
+	go func() { written <- w.sendAck(have, nil) }()
 
 	actual := readAgentFrame(t, reader)
 	require.Equal(t, frame.TypeAgentAck, actual.frameType)
@@ -70,6 +60,19 @@ func TestWorkerWritesAnAckBeforeTheAgentDisconnect(t *testing.T) {
 	assert.Equal(t, uint64(9), actual.frameID)
 
 	require.NoError(t, <-written)
+}
+
+func notifyFrame(t *testing.T) *frame.Frame {
+	t.Helper()
+
+	f := frame.AcquireFrame()
+
+	t.Cleanup(func() { frame.ReleaseFrame(f) })
+
+	f.StreamID = 7
+	f.FrameID = 9
+
+	return f
 }
 
 func newObservedWorker(t *testing.T) (net.Conn, *worker) {
@@ -89,7 +92,7 @@ func newObservedWorker(t *testing.T) (net.Conn, *worker) {
 
 	return client, &worker{
 		conn:    conn,
-		handler: func(context.Context, *request.Request) {},
+		handler: func(context.Context, *request.Request) error { return nil },
 		logger:  logger.NewNop(),
 		ctx:     ctx,
 		cancel:  cancel,

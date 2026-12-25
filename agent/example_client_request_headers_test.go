@@ -174,32 +174,34 @@ func Example_clientRequestHeaders() {
 
 // readClientHeaders sets txn.auth.allow if the request has the token of someone who
 // can use this host. In any other case it sets nothing, and HAProxy denies the request.
-func readClientHeaders(_ context.Context, req *request.Request) {
+func readClientHeaders(_ context.Context, req *request.Request) error {
 	m, err := req.Messages.GetByName("check-request")
 	if err != nil {
-		return
+		return err
 	}
 
 	host, _ := m.KV.GetAs[string]("host")
 
 	data, err := m.KV.GetAs[[]byte]("headers")
 	if err != nil {
-		return
+		return err
 	}
 
 	// An incomplete list is an error too. What is missing could be what matters.
 	list, err := headers.Parse(data)
 	if err != nil {
-		return
+		return err
 	}
 
 	// The backend could use another one than the agent if there are two.
 	authorization := list.Values("Authorization")
 	if len(authorization) != 1 {
-		return
+		return nil
 	}
 
 	if authorization[0] == "Bearer john-token" && host == "app.example.com" {
 		req.Actions.SetVar(action.ScopeTransaction, "allow", true)
 	}
+
+	return nil
 }
