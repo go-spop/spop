@@ -13,7 +13,7 @@ import (
 
 // AcquireFrame returns an empty frame from the pool.
 func AcquireFrame() *Frame {
-	return framePool.Get().(*Frame)
+	return framePool.Get()
 }
 
 // ReleaseFrame returns frame to the pool, with its messages. None of it can be

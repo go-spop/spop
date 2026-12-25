@@ -88,10 +88,7 @@ func negotiate(f *frame.Frame) (negotiated, *disconnectError) {
 
 	// Section 3.2.4: announce "the lower value between its maximum size allowed
 	// for a frame and the HAProxy one".
-	out.maxFrameSize = peerFrameSize
-	if out.maxFrameSize > frame.MaxFrameSize {
-		out.maxFrameSize = frame.MaxFrameSize
-	}
+	out.maxFrameSize = min(peerFrameSize, frame.MaxFrameSize)
 
 	return out, nil
 }
@@ -115,8 +112,9 @@ func stringItem(f *frame.Frame, name string) (string, bool) {
 // ignored rather than failing the whole list, so an unrecognised future format
 // alongside a usable version still negotiates.
 func versionSupported(list string) bool {
-	for _, entry := range splitList(list) {
-		major, minor, ok := parseVersion(entry)
+	for entry := range strings.SplitSeq(list, ",") {
+		// Section 3.2.4: "Spaces must be ignored, if any".
+		major, minor, ok := parseVersion(strings.TrimSpace(entry))
 		if !ok {
 			continue
 		}
@@ -146,23 +144,4 @@ func parseVersion(entry string) (major, minor int, ok bool) {
 	}
 
 	return major, minor, true
-}
-
-// splitList splits a comma-separated item. Section 3.2.4 says spaces must be
-// ignored, if any.
-func splitList(list string) []string {
-	if strings.TrimSpace(list) == "" {
-		return nil
-	}
-
-	parts := strings.Split(list, ",")
-
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if part = strings.TrimSpace(part); part != "" {
-			out = append(out, part)
-		}
-	}
-
-	return out
 }

@@ -29,7 +29,7 @@ func TestConnWritePayloadSerialisesConcurrentWriters(t *testing.T) {
 	)
 
 	var wg sync.WaitGroup
-	for i := 0; i < writers; i++ {
+	for i := range writers {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
@@ -182,7 +182,7 @@ func TestConnWritePayloadClearsTheDeadlineAfterwards(t *testing.T) {
 
 	expected := []byte{0x00, 0x00, 0x00, 0x01, 0x65}
 
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		done := make(chan error, 1)
 		go func() {
 			done <- c.WriteFrame(expected)

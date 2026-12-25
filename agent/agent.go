@@ -173,8 +173,10 @@ func isTransientAcceptError(err error) bool {
 	// Deliberately not net.Error, whose interface still carries the deprecated
 	// Temporary method: this asks the one question worth asking, and accepts
 	// any error able to answer it.
-	var timeout interface{ Timeout() bool }
-	if errors.As(err, &timeout) && timeout.Timeout() {
+	if timeout, ok := errors.AsType[interface {
+		error
+		Timeout() bool
+	}](err); ok && timeout.Timeout() {
 		return true
 	}
 

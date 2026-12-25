@@ -4,13 +4,9 @@
 
 package message
 
-import "sync"
+import "github.com/go-spop/spop/internal/pool"
 
-var messagePool = sync.Pool{
-	New: func() any {
-		return newMessage()
-	},
-}
+var messagePool = pool.New(newMessage)
 
 // maxArgs is the highest value of NB-ARGS, which is one byte (section 3.2).
 const maxArgs = 255

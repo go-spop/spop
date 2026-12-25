@@ -250,7 +250,7 @@ func without(list headers.Headers, name string) string {
 	var cookies []string
 
 	for _, value := range list.Values("Cookie") {
-		for _, cookie := range strings.Split(value, ";") {
+		for cookie := range strings.SplitSeq(value, ";") {
 			cookie = strings.TrimSpace(cookie)
 
 			if key, _, _ := strings.Cut(cookie, "="); cookie != "" && strings.TrimSpace(key) != name {

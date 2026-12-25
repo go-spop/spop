@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/varint"
@@ -168,11 +169,5 @@ func acceptsType(accept []Type, t Type) bool {
 		return true
 	}
 
-	for _, allowed := range accept {
-		if allowed == t {
-			return true
-		}
-	}
-
-	return false
+	return slices.Contains(accept, t)
 }
