@@ -8,79 +8,83 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/go-spop/spop/action"
 )
 
 func TestReadLimitAcceptsOnlyTheTypesItWasGiven(t *testing.T) {
-	tests := []struct {
-		name   string
-		accept []Type
-		build  func(*Frame)
-		wantOK bool
+	testCases := []struct {
+		name     string
+		have     func(*Frame)
+		accept   []Type
+		expected bool
 	}{
 		{
-			name:   "an agent accepts a NOTIFY",
-			accept: FromHAProxy,
-			build:  func(f *Frame) { f.Type = TypeNotify },
-			wantOK: true,
+			"ShouldAcceptNotifyAsAgent",
+			func(f *Frame) { f.Type = TypeNotify },
+			FromHAProxy,
+			true,
 		},
 		{
-			name:   "an agent accepts a HAPROXY-HELLO",
-			accept: FromHAProxy,
-			build: func(f *Frame) {
+			"ShouldAcceptHAProxyHelloAsAgent",
+			func(f *Frame) {
 				f.Type = TypeHAProxyHello
 				f.KV.Add("supported-versions", "2.0")
 			},
-			wantOK: true,
+			FromHAProxy,
+			true,
 		},
 		{
-			name:   "an agent refuses an AGENT-ACK",
-			accept: FromHAProxy,
-			build:  func(f *Frame) { f.Type = TypeAgentAck },
+			"ShouldRefuseAgentAckAsAgent",
+			func(f *Frame) { f.Type = TypeAgentAck },
+			FromHAProxy,
+			false,
 		},
 		{
-			name:   "an agent refuses an AGENT-HELLO",
-			accept: FromHAProxy,
-			build:  func(f *Frame) { f.Type = TypeAgentHello },
+			"ShouldRefuseAgentHelloAsAgent",
+			func(f *Frame) { f.Type = TypeAgentHello },
+			FromHAProxy,
+			false,
 		},
 		{
-			name:   "a client accepts an AGENT-ACK",
-			accept: FromAgent,
-			build:  func(f *Frame) { f.Type = TypeAgentAck },
-			wantOK: true,
+			"ShouldAcceptAgentAckAsClient",
+			func(f *Frame) { f.Type = TypeAgentAck },
+			FromAgent,
+			true,
 		},
 		{
-			name:   "a client refuses a NOTIFY",
-			accept: FromAgent,
-			build:  func(f *Frame) { f.Type = TypeNotify },
+			"ShouldRefuseNotifyAsClient",
+			func(f *Frame) { f.Type = TypeNotify },
+			FromAgent,
+			false,
 		},
 		{
-			name:   "no set accepts either direction",
-			accept: nil,
-			build:  func(f *Frame) { f.Type = TypeAgentAck },
-			wantOK: true,
+			"ShouldAcceptEitherDirectionWithoutSet",
+			func(f *Frame) { f.Type = TypeAgentAck },
+			nil,
+			true,
 		},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := NewFrame()
-			tc.build(f)
+			tc.have(f)
 
 			buf := &bytes.Buffer{}
-			if _, err := f.Encode(buf); err != nil {
-				t.Fatalf("encoding: %v", err)
-			}
 
-			got := NewFrame()
-			err := got.ReadLimit(bytes.NewReader(buf.Bytes()), MaxFrameSize, tc.accept)
+			_, err := f.Encode(buf)
+			require.NoError(t, err)
 
-			if tc.wantOK && err != nil {
-				t.Fatalf("expected the frame to be accepted, got %v", err)
-			}
+			actual := NewFrame()
 
-			if !tc.wantOK && err == nil {
-				t.Fatalf("expected frame type %d to be refused, got nil", f.Type)
+			err = actual.ReadLimit(bytes.NewReader(buf.Bytes()), MaxFrameSize, tc.accept)
+			if tc.expected {
+				assert.NoError(t, err)
+			} else {
+				assert.Error(t, err)
 			}
 		})
 	}
@@ -92,21 +96,15 @@ func TestReadLimitRefusesBeforeReadingTheBody(t *testing.T) {
 	f.Actions = action.Actions{action.NewSetVar(action.ScopeSession, "ip_score", uint32(42))}
 
 	buf := &bytes.Buffer{}
-	if _, err := f.Encode(buf); err != nil {
-		t.Fatalf("encoding: %v", err)
-	}
+
+	_, err := f.Encode(buf)
+	require.NoError(t, err)
 
 	encoded := buf.Bytes()
 	src := bytes.NewReader(encoded)
 
-	got := NewFrame()
-	if err := got.ReadLimit(src, MaxFrameSize, FromHAProxy); err == nil {
-		t.Fatal("expected the frame to be refused, got nil")
-	}
+	actual := NewFrame()
 
-	if src.Len() != len(encoded)-readHeaderBytes {
-		t.Fatalf("expected only the %d header bytes to be consumed, %d of %d remain", readHeaderBytes, src.Len(), len(encoded))
-	}
+	require.Error(t, actual.ReadLimit(src, MaxFrameSize, FromHAProxy))
+	assert.Equal(t, len(encoded)-readHeaderBytes, src.Len())
 }
-
-const readHeaderBytes = 5

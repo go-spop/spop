@@ -9,6 +9,9 @@ import (
 	"bytes"
 	"encoding/binary"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFrameWrite(t *testing.T) {
@@ -21,33 +24,17 @@ func TestFrameWrite(t *testing.T) {
 
 	buf := &bytes.Buffer{}
 
-	frameSize, err := f.Encode(buf)
-	if err != nil {
-		t.Fatalf("expect err is nil, got %v", err)
-	}
+	n, err := f.Encode(buf)
+	require.NoError(t, err)
 
-	bufBytes := buf.Bytes()
+	actual := buf.Bytes()
+	require.GreaterOrEqual(t, len(actual), 34)
 
-	encodedFrameSize := int(binary.BigEndian.Uint32(bufBytes[0:4]))
-	if frameSize-4 != encodedFrameSize {
-		t.Fatal("wrong frame size")
-	}
-
-	if string(bufBytes[13:17]) != "key1" {
-		t.Fatal("expect key1")
-	}
-
-	if string(bufBytes[19:23]) != "val1" {
-		t.Fatal("expect val1")
-	}
-
-	if string(bufBytes[24:28]) != "key2" {
-		t.Fatal("expect key2")
-	}
-
-	if string(bufBytes[30:34]) != "val2" {
-		t.Fatal("expect val1")
-	}
+	assert.Equal(t, n-4, int(binary.BigEndian.Uint32(actual[0:4])))
+	assert.Equal(t, "key1", string(actual[13:17]))
+	assert.Equal(t, "val1", string(actual[19:23]))
+	assert.Equal(t, "key2", string(actual[24:28]))
+	assert.Equal(t, "val2", string(actual[30:34]))
 }
 
 func BenchmarkFrameEncode(b *testing.B) {

@@ -6,8 +6,10 @@ package frame
 
 import (
 	"bytes"
-	"errors"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFrameEncodeRejectsAbortWithoutFin(t *testing.T) {
@@ -20,17 +22,9 @@ func TestFrameEncodeRejectsAbortWithoutFin(t *testing.T) {
 	var buf bytes.Buffer
 
 	n, err := f.Encode(&buf)
-	if !errors.Is(err, ErrAbortWithoutFin) {
-		t.Fatalf("expected ErrAbortWithoutFin, got %v", err)
-	}
-
-	if n != 0 {
-		t.Fatalf("expected no bytes written, got %d", n)
-	}
-
-	if buf.Len() != 0 {
-		t.Fatalf("expected nothing on the wire, got %d bytes", buf.Len())
-	}
+	assert.ErrorIs(t, err, ErrAbortWithoutFin)
+	assert.Zero(t, n)
+	assert.Zero(t, buf.Len())
 }
 
 func TestFrameEncodeAcceptsAbortWithFin(t *testing.T) {
@@ -42,13 +36,10 @@ func TestFrameEncodeAcceptsAbortWithFin(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	if _, err := f.Encode(&buf); err != nil {
-		t.Fatalf("ABORT with FIN must encode, got %v", err)
-	}
-
-	if !f.IsAbort() || !f.IsFin() {
-		t.Fatal("expected both flags to survive the encode")
-	}
+	_, err := f.Encode(&buf)
+	require.NoError(t, err)
+	assert.True(t, f.IsAbort())
+	assert.True(t, f.IsFin())
 }
 
 func TestFrameEncodeAcceptsFinAlone(t *testing.T) {
@@ -59,7 +50,6 @@ func TestFrameEncodeAcceptsFinAlone(t *testing.T) {
 
 	var buf bytes.Buffer
 
-	if _, err := f.Encode(&buf); err != nil {
-		t.Fatalf("a default frame must encode, got %v", err)
-	}
+	_, err := f.Encode(&buf)
+	assert.NoError(t, err)
 }

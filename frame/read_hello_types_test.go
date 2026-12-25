@@ -9,93 +9,76 @@ import (
 	"encoding/binary"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/go-spop/spop/payload/kv"
 )
 
 func TestFrameReadHelloMistypedKVValue(t *testing.T) {
-	tests := []struct {
-		name  string
-		item  string
-		value any
+	frameTypes := []struct {
+		name string
+		have Type
 	}{
-		{"healthcheck as string", "healthcheck", "true"},
-		{"healthcheck as uint32", "healthcheck", uint32(1)},
-		{"healthcheck as null", "healthcheck", nil},
-		{"max-frame-size as string", "max-frame-size", "16384"},
-		{"max-frame-size as int32", "max-frame-size", int32(16384)},
-		{"max-frame-size as null", "max-frame-size", nil},
-		{"engine-id as uint32", "engine-id", uint32(7)},
-		{"engine-id as binary", "engine-id", []byte("abc")},
-		{"engine-id as null", "engine-id", nil},
+		{"ShouldCheckHAProxyHello", TypeHAProxyHello},
+		{"ShouldCheckHAProxyDisconnect", TypeHAProxyDisconnect},
 	}
 
-	for _, frameType := range []Type{TypeHAProxyHello, TypeHAProxyDisconnect} {
-		for _, tc := range tests {
-			t.Run(tc.name, func(t *testing.T) {
-				input := helloFrame(t, frameType, tc.item, tc.value)
+	testCases := []struct {
+		name string
+		item string
+		have any
+	}{
+		{"ShouldRefuseHealthcheckAsString", "healthcheck", "true"},
+		{"ShouldRefuseHealthcheckAsUint32", "healthcheck", uint32(1)},
+		{"ShouldRefuseHealthcheckAsNull", "healthcheck", nil},
+		{"ShouldRefuseMaxFrameSizeAsString", "max-frame-size", "16384"},
+		{"ShouldRefuseMaxFrameSizeAsInt32", "max-frame-size", int32(16384)},
+		{"ShouldRefuseMaxFrameSizeAsNull", "max-frame-size", nil},
+		{"ShouldRefuseEngineIDAsUint32", "engine-id", uint32(7)},
+		{"ShouldRefuseEngineIDAsBinary", "engine-id", []byte("abc")},
+		{"ShouldRefuseEngineIDAsNull", "engine-id", nil},
+	}
 
-				f := NewFrame()
+	for _, ft := range frameTypes {
+		t.Run(ft.name, func(t *testing.T) {
+			for _, tc := range testCases {
+				t.Run(tc.name, func(t *testing.T) {
+					f := NewFrame()
 
-				err := f.Read(bytes.NewReader(input))
-				if err == nil {
-					t.Fatalf("expected an error for %q carrying the wrong type, got nil", tc.item)
-				}
-			})
-		}
+					assert.Error(t, f.Read(bytes.NewReader(helloFrame(t, ft.have, tc.item, tc.have))))
+				})
+			}
+		})
 	}
 }
 
 func TestFrameReadHelloWellTypedKVValue(t *testing.T) {
-	t.Run("healthcheck", func(t *testing.T) {
-		f := NewFrame()
-		if err := f.Read(bytes.NewReader(helloFrame(t, TypeHAProxyHello, "healthcheck", true))); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
+	testCases := []struct {
+		name         string
+		item         string
+		have         any
+		healthcheck  bool
+		maxFrameSize uint32
+		engineID     string
+	}{
+		{"ShouldReadHealthcheck", "healthcheck", true, true, 0, ""},
+		{"ShouldReadMaxFrameSize", "max-frame-size", uint32(16384), false, 16384, ""},
+		{"ShouldReadEngineID", "engine-id", "abc", false, 0, "abc"},
+		{"ShouldReadHealthcheckFalse", "healthcheck", false, false, 0, ""},
+		{"ShouldIgnoreUnrelatedItemOfUnexpectedType", "capabilities", []byte("pipelining"), false, 0, ""},
+	}
 
-		if !f.Healthcheck {
-			t.Fatal("expected Healthcheck to be true")
-		}
-	})
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			actual := NewFrame()
 
-	t.Run("max-frame-size", func(t *testing.T) {
-		f := NewFrame()
-		if err := f.Read(bytes.NewReader(helloFrame(t, TypeHAProxyHello, "max-frame-size", uint32(16384)))); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if f.MaxFrameSize != 16384 {
-			t.Fatalf("expected MaxFrameSize 16384, got %d", f.MaxFrameSize)
-		}
-	})
-
-	t.Run("engine-id", func(t *testing.T) {
-		f := NewFrame()
-		if err := f.Read(bytes.NewReader(helloFrame(t, TypeHAProxyHello, "engine-id", "abc"))); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if f.EngineID != "abc" {
-			t.Fatalf("expected EngineID \"abc\", got %q", f.EngineID)
-		}
-	})
-
-	t.Run("healthcheck false", func(t *testing.T) {
-		f := NewFrame()
-		if err := f.Read(bytes.NewReader(helloFrame(t, TypeHAProxyHello, "healthcheck", false))); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if f.Healthcheck {
-			t.Fatal("expected Healthcheck to be false")
-		}
-	})
-
-	t.Run("unrelated item of an unexpected type", func(t *testing.T) {
-		f := NewFrame()
-		if err := f.Read(bytes.NewReader(helloFrame(t, TypeHAProxyHello, "capabilities", []byte("pipelining")))); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-	})
+			require.NoError(t, actual.Read(bytes.NewReader(helloFrame(t, TypeHAProxyHello, tc.item, tc.have))))
+			assert.Equal(t, tc.healthcheck, actual.Healthcheck)
+			assert.Equal(t, tc.maxFrameSize, actual.MaxFrameSize)
+			assert.Equal(t, tc.engineID, actual.EngineID)
+		})
+	}
 }
 
 func helloFrame(t *testing.T, frameType Type, name string, value any) []byte {
@@ -105,9 +88,7 @@ func helloFrame(t *testing.T, frameType Type, name string, value any) []byte {
 	k.Add(name, value)
 
 	payload, err := k.Bytes()
-	if err != nil {
-		t.Fatalf("encoding the KV-LIST failed: %v", err)
-	}
+	require.NoError(t, err)
 
 	body := append([]byte{byte(frameType), 0x00, 0x00, 0x00, 0x01, 0x00, 0x00}, payload...)
 
