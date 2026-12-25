@@ -7,11 +7,13 @@ package agent
 import (
 	"bufio"
 	"context"
-	"errors"
 	"net"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/logger"
@@ -35,12 +37,12 @@ func TestAgentMaxInFlightReachesTheWorker(t *testing.T) {
 	select {
 	case <-entered:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the first handler never ran")
+		require.FailNow(t, "the first handler never ran")
 	}
 
 	select {
 	case <-entered:
-		t.Fatal("a second handler ran with the in-flight limit set to 1")
+		require.FailNow(t, "a second handler ran with the in-flight limit set to 1")
 	case <-time.After(300 * time.Millisecond):
 	}
 
@@ -61,9 +63,7 @@ func TestAgentMaxConnectionsServesOneAtATime(t *testing.T) {
 
 	first.Close()
 
-	if got := readFrameType(t, secondReader); got != frame.TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO once the slot freed, got frame type %d", got)
-	}
+	require.Equal(t, frame.TypeAgentHello, readFrameType(t, secondReader))
 }
 
 func TestAgentShutdownWakesServeWaitingForAConnectionSlot(t *testing.T) {
@@ -81,17 +81,13 @@ func TestAgentShutdownWakesServeWaitingForAConnectionSlot(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	if err := a.Shutdown(ctx); err != nil {
-		t.Fatalf("shutdown: %v", err)
-	}
+	require.NoError(t, a.Shutdown(ctx))
 
 	select {
 	case err := <-served:
-		if !errors.Is(err, ErrShutdown) {
-			t.Fatalf("expected ErrShutdown, got %v", err)
-		}
+		require.ErrorIs(t, err, ErrShutdown)
 	case <-time.After(5 * time.Second):
-		t.Fatal("Serve never returned after the shutdown")
+		require.FailNow(t, "Serve never returned after the shutdown")
 	}
 }
 
@@ -112,9 +108,7 @@ func shutdownOnCleanup(t *testing.T, a *Agent) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
-		if err := a.Shutdown(ctx); err != nil {
-			t.Errorf("shutdown: %v", err)
-		}
+		assert.NoError(t, a.Shutdown(ctx))
 	})
 }
 
@@ -130,9 +124,7 @@ func dialAndSendHello(t *testing.T, addr string) (net.Conn, *bufio.Reader) {
 	t.Helper()
 
 	conn, err := net.Dial("tcp", addr)
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
+	require.NoError(t, err)
 
 	t.Cleanup(func() { conn.Close() })
 
@@ -144,9 +136,8 @@ func dialAndSendHello(t *testing.T, addr string) (net.Conn, *bufio.Reader) {
 	hello.KV.Add("max-frame-size", uint32(16384))
 	hello.KV.Add("capabilities", "pipelining")
 
-	if _, err := hello.Encode(conn); err != nil {
-		t.Fatalf("writing the HELLO: %v", err)
-	}
+	_, err = hello.Encode(conn)
+	require.NoError(t, err)
 
 	return conn, bufio.NewReader(conn)
 }
@@ -154,15 +145,10 @@ func dialAndSendHello(t *testing.T, addr string) (net.Conn, *bufio.Reader) {
 func assertNoReply(t *testing.T, conn net.Conn, reader *bufio.Reader) {
 	t.Helper()
 
-	if err := conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond)); err != nil {
-		t.Fatalf("setting the read deadline: %v", err)
-	}
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(300*time.Millisecond)))
 
-	if _, err := reader.ReadByte(); !errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatalf("expected the test's own read deadline, got %v", err)
-	}
+	_, err := reader.ReadByte()
+	require.ErrorIs(t, err, os.ErrDeadlineExceeded)
 
-	if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatalf("restoring the read deadline: %v", err)
-	}
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
 }
