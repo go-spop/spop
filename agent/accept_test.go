@@ -14,6 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/go-spop/spop/logger"
 )
 
@@ -27,22 +30,16 @@ func TestAgentServeBacksOffOnATemporaryAcceptError(t *testing.T) {
 
 	time.Sleep(250 * time.Millisecond)
 
-	if err := a.Shutdown(context.Background()); err != nil {
-		t.Fatalf("shutdown: %v", err)
-	}
+	require.NoError(t, a.Shutdown(context.Background()))
 
 	select {
 	case err := <-served:
-		if err == nil {
-			t.Fatal("expected Serve to say why it stopped")
-		}
+		require.Error(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("Serve never returned")
+		require.FailNow(t, "Serve never returned")
 	}
 
-	if calls := l.calls.Load(); calls > 100 {
-		t.Fatalf("accept was retried %d times; the loop is not backing off", calls)
-	}
+	assert.LessOrEqual(t, l.calls.Load(), int64(100), "the accept loop is not backing off")
 }
 
 func TestAgentServeKeepsAcceptingBetweenTemporaryErrors(t *testing.T) {
@@ -76,24 +73,20 @@ func TestAgentServeKeepsAcceptingBetweenTemporaryErrors(t *testing.T) {
 		select {
 		case <-accepted:
 		case <-time.After(5 * time.Second):
-			t.Fatalf("accept %d never succeeded", i+1)
+			require.FailNow(t, "accept never succeeded", "accept %d", i+1)
 		}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	if err := a.Shutdown(ctx); err != nil {
-		t.Fatalf("shutdown: %v", err)
-	}
+	require.NoError(t, a.Shutdown(ctx))
 
 	select {
 	case err := <-served:
-		if err == nil {
-			t.Fatal("expected Serve to say why it stopped")
-		}
+		require.Error(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("Serve never returned")
+		require.FailNow(t, "Serve never returned")
 	}
 }
 
@@ -118,33 +111,27 @@ func TestAgentServeReleasesTheConnectionSlotOnAnAcceptError(t *testing.T) {
 	select {
 	case <-retried:
 	case <-time.After(5 * time.Second):
-		t.Fatal("Accept was never retried; the slot was not released on error")
+		require.FailNow(t, "Accept was never retried; the slot was not released on error")
 	}
 
-	if err := a.Shutdown(context.Background()); err != nil {
-		t.Fatalf("shutdown: %v", err)
-	}
+	require.NoError(t, a.Shutdown(context.Background()))
 
 	select {
 	case err := <-served:
-		if err == nil {
-			t.Fatal("expected Serve to say why it stopped")
-		}
+		require.Error(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("Serve never returned")
+		require.FailNow(t, "Serve never returned")
 	}
 }
 
 func TestAgentServeReturnsAPermanentAcceptError(t *testing.T) {
-	want := errors.New("listener is broken")
+	expected := errors.New("listener is broken")
 
-	l := &fakeListener{accept: func(int64) (net.Conn, error) { return nil, want }}
+	l := &fakeListener{accept: func(int64) (net.Conn, error) { return nil, expected }}
 
 	a := New(noopHandler, logger.NewNop())
 
-	if err := a.Serve(l); !errors.Is(err, want) {
-		t.Fatalf("expected the permanent error, got %v", err)
-	}
+	require.ErrorIs(t, a.Serve(l), expected)
 }
 
 func TestAgentShutdownInterruptsAnAcceptBackoff(t *testing.T) {
@@ -160,17 +147,13 @@ func TestAgentShutdownInterruptsAnAcceptBackoff(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	if err := a.Shutdown(ctx); err != nil {
-		t.Fatalf("expected a clean shutdown, got %v", err)
-	}
+	require.NoError(t, a.Shutdown(ctx))
 
 	select {
 	case err := <-served:
-		if !errors.Is(err, ErrShutdown) {
-			t.Fatalf("expected ErrShutdown, got %v", err)
-		}
+		require.ErrorIs(t, err, ErrShutdown)
 	case <-time.After(5 * time.Second):
-		t.Fatal("Serve did not return; the backoff outlasted the drain")
+		require.FailNow(t, "Serve did not return; the backoff outlasted the drain")
 	}
 }
 

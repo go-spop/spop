@@ -8,11 +8,13 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
-	"errors"
 	"io"
 	"net"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/logger"
@@ -37,7 +39,7 @@ func TestAgentShutdownDrainsAnInFlightHandler(t *testing.T) {
 	select {
 	case <-entered:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the handler never ran")
+		require.FailNow(t, "the handler never ran")
 	}
 
 	shutdown := make(chan error, 1)
@@ -51,34 +53,25 @@ func TestAgentShutdownDrainsAnInFlightHandler(t *testing.T) {
 
 	select {
 	case err := <-served:
-		if !errors.Is(err, ErrShutdown) {
-			t.Fatalf("expected ErrShutdown from Serve, got %v", err)
-		}
+		require.ErrorIs(t, err, ErrShutdown)
 	case <-time.After(5 * time.Second):
-		t.Fatal("Serve never returned")
+		require.FailNow(t, "Serve never returned")
 	}
 
 	close(release)
 
-	if got := readFrameType(t, reader); got != frame.TypeAgentAck {
-		t.Fatalf("expected the in-flight ACK first, got frame type %d", got)
-	}
+	require.Equal(t, frame.TypeAgentAck, readFrameType(t, reader))
 
-	if got := readFrameType(t, reader); got != frame.TypeAgentDisconnect {
-		t.Fatalf("expected an AGENT-DISCONNECT, got frame type %d", got)
-	}
+	require.Equal(t, frame.TypeAgentDisconnect, readFrameType(t, reader))
 
-	if _, err := reader.ReadByte(); !errors.Is(err, io.EOF) {
-		t.Fatalf("expected the connection to close after the disconnect, got %v", err)
-	}
+	_, err := reader.ReadByte()
+	require.ErrorIs(t, err, io.EOF)
 
 	select {
 	case err := <-shutdown:
-		if err != nil {
-			t.Fatalf("expected a clean drain, got %v", err)
-		}
+		require.NoError(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("Shutdown never returned")
+		require.FailNow(t, "Shutdown never returned")
 	}
 }
 
@@ -100,20 +93,18 @@ func TestAgentShutdownCancelsHandlersWhenTheGracePeriodExpires(t *testing.T) {
 	select {
 	case <-entered:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the handler never ran")
+		require.FailNow(t, "the handler never ran")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 
-	if err := a.Shutdown(ctx); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("expected the grace period to expire, got %v", err)
-	}
+	require.ErrorIs(t, a.Shutdown(ctx), context.DeadlineExceeded)
 
 	select {
 	case <-cancelled:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the handler was never cancelled")
+		require.FailNow(t, "the handler was never cancelled")
 	}
 }
 
@@ -136,82 +127,64 @@ func TestAgentShutdownDoesNotWaitForAHandlerThatIgnoresItsContext(t *testing.T) 
 	select {
 	case <-entered:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the handler never ran")
+		require.FailNow(t, "the handler never ran")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 
-	if err := a.Shutdown(ctx); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("expected the grace period to expire, got %v", err)
-	}
+	require.ErrorIs(t, a.Shutdown(ctx), context.DeadlineExceeded)
 }
 
 func TestAgentTrackRefusesOnceDraining(t *testing.T) {
 	a := New(noopHandler, logger.NewNop())
 
-	if err := a.Shutdown(context.Background()); err != nil {
-		t.Fatalf("shutdown: %v", err)
-	}
+	require.NoError(t, a.Shutdown(context.Background()))
 
 	client, server := net.Pipe()
 	defer client.Close()
 
-	if a.track(transport.NewConn(server)) {
-		t.Fatal("expected track to refuse a connection once draining")
-	}
+	assert.False(t, a.track(transport.NewConn(server)))
 }
 
 func TestAgentShutdownWithNoConnections(t *testing.T) {
 	a := New(noopHandler, logger.NewNop())
 
-	if err := a.Shutdown(context.Background()); err != nil {
-		t.Fatalf("expected a clean shutdown, got %v", err)
-	}
+	require.NoError(t, a.Shutdown(context.Background()))
 }
 
 func TestAgentShutdownIsIdempotent(t *testing.T) {
 	a := New(noopHandler, logger.NewNop())
 
-	if err := a.Shutdown(context.Background()); err != nil {
-		t.Fatalf("first shutdown: %v", err)
-	}
+	require.NoError(t, a.Shutdown(context.Background()))
 
-	if err := a.Shutdown(context.Background()); err != nil {
-		t.Fatalf("second shutdown: %v", err)
-	}
+	require.NoError(t, a.Shutdown(context.Background()))
 }
 
 func TestAgentServeAfterShutdown(t *testing.T) {
 	a := New(noopHandler, logger.NewNop())
 
-	if err := a.Shutdown(context.Background()); err != nil {
-		t.Fatalf("shutdown: %v", err)
-	}
+	require.NoError(t, a.Shutdown(context.Background()))
 
 	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
+	require.NoError(t, err)
+
 	defer l.Close()
 
-	if err := a.Serve(l); !errors.Is(err, ErrShutdown) {
-		t.Fatalf("expected ErrShutdown, got %v", err)
-	}
+	require.ErrorIs(t, a.Serve(l), ErrShutdown)
 }
 
 func readFrameType(t *testing.T, r io.Reader) frame.Type {
 	t.Helper()
 
 	var length [4]byte
-	if _, err := io.ReadFull(r, length[:]); err != nil {
-		t.Fatalf("reading the frame length: %v", err)
-	}
+
+	_, err := io.ReadFull(r, length[:])
+	require.NoError(t, err)
 
 	body := make([]byte, binary.BigEndian.Uint32(length[:]))
-	if _, err := io.ReadFull(r, body); err != nil {
-		t.Fatalf("reading the frame body: %v", err)
-	}
+	_, err = io.ReadFull(r, body)
+	require.NoError(t, err)
 
 	return frame.Type(body[0])
 }
@@ -220,9 +193,7 @@ func serveOnAnEphemeralPort(t *testing.T, a *Agent) (string, <-chan error) {
 	t.Helper()
 
 	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
+	require.NoError(t, err)
 
 	served := make(chan error, 1)
 	go func() { served <- a.Serve(l) }()
@@ -234,15 +205,11 @@ func dialAndHandshake(t *testing.T, addr string) (net.Conn, *bufio.Reader) {
 	t.Helper()
 
 	conn, err := net.Dial("tcp", addr)
-	if err != nil {
-		t.Fatalf("dial: %v", err)
-	}
+	require.NoError(t, err)
 
 	t.Cleanup(func() { conn.Close() })
 
-	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatalf("setting the deadline: %v", err)
-	}
+	require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
 
 	hello := frame.AcquireFrame()
 	defer frame.ReleaseFrame(hello)
@@ -252,15 +219,12 @@ func dialAndHandshake(t *testing.T, addr string) (net.Conn, *bufio.Reader) {
 	hello.KV.Add("max-frame-size", uint32(16384))
 	hello.KV.Add("capabilities", "pipelining")
 
-	if _, err := hello.Encode(conn); err != nil {
-		t.Fatalf("writing the HELLO: %v", err)
-	}
+	_, err = hello.Encode(conn)
+	require.NoError(t, err)
 
 	reader := bufio.NewReader(conn)
 
-	if got := readFrameType(t, reader); got != frame.TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO, got frame type %d", got)
-	}
+	require.Equal(t, frame.TypeAgentHello, readFrameType(t, reader))
 
 	return conn, reader
 }
@@ -275,7 +239,6 @@ func sendNotify(t *testing.T, conn net.Conn) {
 	notify.StreamID = 1
 	notify.FrameID = 1
 
-	if _, err := notify.Encode(conn); err != nil {
-		t.Fatalf("writing the NOTIFY: %v", err)
-	}
+	_, err := notify.Encode(conn)
+	require.NoError(t, err)
 }
