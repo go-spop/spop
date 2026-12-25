@@ -32,6 +32,8 @@ func TestClientMaxFrameSize(t *testing.T) {
 		{"ShouldNotReadMoreThanMaximum", nil, uint32(300), 1, 400, nil, frame.ErrFrameTooBig},
 		{"ShouldRefuseMoreThanOffered", nil, uint32(16385), 0, 0, ErrMaxFrameSize, nil},
 		{"ShouldRefuseZero", nil, uint32(0), 0, 0, ErrMaxFrameSize, nil},
+		{"ShouldRefuseLessThanMinimum", nil, uint32(255), 0, 0, ErrMaxFrameSize, nil},
+		{"ShouldAcceptMinimum", nil, uint32(256), 238, 0, nil, nil},
 		{"ShouldRefuseOtherType", nil, "300", 0, 0, ErrMaxFrameSize, nil},
 		{"ShouldRefuseOtherInteger", nil, uint64(300), 0, 0, ErrMaxFrameSize, nil},
 		{"ShouldAcceptOtherInteger", []Option{WithAnyInteger()}, uint64(300), 282, 0, nil, nil},

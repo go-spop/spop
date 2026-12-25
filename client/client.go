@@ -18,6 +18,11 @@ import (
 	"github.com/go-spop/spop/message"
 )
 
+// minFrameSize is the least that an agent can agree to. Section 3.2: "The maximum size
+// supported by peers for a frame must be greater than or equal to 256 bytes." With
+// less, not even the frame to disconnect with could be sent.
+const minFrameSize = 256
+
 // Client is a simple client for spop protocol, this should only be used for testing purpose.
 type Client struct {
 	conn   net.Conn
@@ -105,8 +110,8 @@ func (c *Client) agree(f *frame.Frame) error {
 		return fmt.Errorf("%w: it is %v", ErrMaxFrameSize, value)
 	}
 
-	if size == 0 || size > c.hello.maxFrameSize {
-		return fmt.Errorf("%w: it is %d and at most %d was offered", ErrMaxFrameSize, size, c.hello.maxFrameSize)
+	if size < minFrameSize || size > c.hello.maxFrameSize {
+		return fmt.Errorf("%w: it is %d, which is not from %d to the %d that was offered", ErrMaxFrameSize, size, minFrameSize, c.hello.maxFrameSize)
 	}
 
 	c.maxFrameSize = size

@@ -21,7 +21,9 @@ func WithSupportedVersions(versions string) Option {
 	return func(h *hello) { h.versions = versions }
 }
 
-// WithMaxFrameSize sets "max-frame-size", which is 16384 by default.
+// WithMaxFrameSize sets "max-frame-size", which is 16384 by default. It can be more
+// than frame.MaxFrameSize, to see what an agent makes of that, but the client doesn't
+// read a larger frame whatever was agreed on.
 func WithMaxFrameSize(size uint32) Option {
 	return func(h *hello) { h.maxFrameSize = size }
 }
