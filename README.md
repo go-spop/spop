@@ -34,17 +34,12 @@ This library implements SPOP to implement a SPOA in go.
 
 ## Compatibility
 
-Supports HAProxy 3.2 and newer, which covers every branch carrying the SPOE
-filter rewritten in 3.1: 3.2 LTS, 3.3 and 3.4 LTS.
+Tested with HAProxy 2.8, 3.0, 3.2, 3.3, 3.4 and 3.5. [docs/interop](docs/interop/README.md) has the results,
+what to know about each version, and how other SPOP libraries compare.
 
-Those branches negotiate one capability, `pipelining`, which is the one this
-library advertises. HAProxy removed `async` and payload fragmentation in the
-rewrite: it now sets the FIN bit on every frame it sends and closes the
-connection on any frame received without it, so neither is implemented here.
-
-Older branches speak the same protocol version and interoperate on the healthy
-path, but 3.0 LTS and 2.x fragment payloads larger than `max-frame-size` by
-default, which this library does not reassemble.
+The library supports the capability `pipelining`. HAProxy removed `async` and payload fragmentation in 3.1,
+and neither is implemented here. HAProxy 3.0 and older only split a frame for an agent that supports it, so
+set `no option send-frag-payload` there to get an error at once for what doesn't fit in one.
 
 ## Install
 
@@ -163,6 +158,26 @@ func handler(ctx context.Context, req *request.Request) {
 }
 ```
 
+## Authentication and headers
+
+[examples/auth](examples/auth) is an authentication service, with the configuration of HAProxy for it. It
+allows, redirects or denies a request, reads all headers of the client and the backend, and changes what
+each of them gets.
+
+SPOP has no headers of its own. HAProxy sends them as an argument, and a rule applies the variable that the
+agent sets. The package `headers` reads and writes the binary form of both:
+
+| Headers                 | In the configuration of HAProxy                            | Needs HAProxy |
+| ----------------------- | ---------------------------------------------------------- | ------------- |
+| From the client         | `args headers=req.hdrs_bin`, `on-frontend-http-request`    | Any           |
+| From the backend        | `args headers=res.hdrs_bin`, `on-http-response`            | Any           |
+| To the backend          | `http-request set-headers-bin var(txn.auth.headers)`       | 3.4           |
+| To the client           | `http-response add-headers-bin var(txn.auth.headers)`      | 3.4           |
+| Either, one at a time   | `http-request set-header Remote-User %[var(txn.auth.user)]` | Any          |
+
+**HAProxy lets requests through when an agent is down, slow or fails,** unless its configuration denies what
+the agent hasn't allowed. [Read this first](docs/interop/haproxy.md#before-you-start).
+
 ## API
 
 ### Messages
@@ -229,6 +244,17 @@ request.Actions.UnsetVar(action.ScopeSession, "ip_score")
 - ScopeTransaction
 - ScopeRequest
 - ScopeResponse
+
+#### Request.Check() error
+
+Returns an error if the actions can't be sent, because they are larger than `max-frame-size` or have a value
+of a type that isn't supported. Without it, such an answer ends the connection, and other requests on it fail.
+
+```
+if err := request.Check(); err != nil {
+	request.Actions.Reset()
+}
+```
 
 ### KV (key-value)
 
