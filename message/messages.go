@@ -22,6 +22,16 @@ func (m *Messages) Reset() {
 	*m = (*m)[:0]
 }
 
+// Add appends a message called name and returns it, to add its arguments to.
+func (m *Messages) Add(name string) *Message {
+	message := AcquireMessage()
+	message.Name = name
+
+	*m = append(*m, message)
+
+	return message
+}
+
 // GetByName returns the first message called name, or ErrMessageNotFound.
 func (m *Messages) GetByName(name string) (*Message, error) {
 	for _, mes := range *m {
