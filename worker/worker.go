@@ -408,6 +408,8 @@ func (w *worker) dispatch(f *frame.Frame) (transferred bool, done bool, err erro
 			return false, false, fmt.Errorf("worker not ready, but got HAProxyDisconnect frame")
 		}
 
+		w.logDisconnect(f)
+
 		if err := w.sendAgentDisconnect(statusCodeNormal, "connection closed by server"); err != nil {
 			return false, false, fmt.Errorf("error send AgentDisconnect frame: %v", err)
 		}
