@@ -7,149 +7,68 @@ package varint
 
 import (
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func TestPutUVarint(t *testing.T) { //nolint:gocyclo
-	var n int
-
-	buf := make([]byte, 10)
-
-	n = PutUvarint(buf, 239)
-	if n != 1 {
-		t.Fatalf("n must be 1, got %d", n)
+func TestPutUVarint(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     uint64
+		expected []byte
+	}{
+		{"ShouldEncodeOneByteMaximum", 239, []byte{0xEF}},
+		{"ShouldEncodeTwoByteMinimum", 240, []byte{0xF0, 0x00}},
+		{"ShouldEncodeTwoByteValue", 256, []byte{0xF0, 0x01}},
+		{"ShouldEncodeTwoByteMaximum", 2287, []byte{0xFF, 0x7F}},
+		{"ShouldEncodeThreeByteValue", 2289, []byte{0xF1, 0x80, 0x00}},
 	}
 
-	if buf[0] != 0xEF {
-		t.Fatal("wrong buf value")
-	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := make([]byte, 10)
 
-	n = PutUvarint(buf, 240)
-	if n != 2 {
-		t.Fatalf("n must be 2, got %d", n)
-	}
-
-	if buf[0] != 0xF0 {
-		t.Fatal("wrong buf value")
-	}
-
-	if buf[1] != 0x00 {
-		t.Fatal("wrong buf value")
-	}
-
-	n = PutUvarint(buf, 256)
-	if n != 2 {
-		t.Fatalf("n must be 2, got %d", n)
-	}
-
-	if buf[0] != 0xF0 {
-		t.Fatal("wrong buf value")
-	}
-
-	if buf[1] != 0x01 {
-		t.Fatal("wrong buf value")
-	}
-
-	n = PutUvarint(buf, 2287)
-	if n != 2 {
-		t.Fatalf("n must be 2, got %d", n)
-	}
-
-	if buf[0] != 0xFF {
-		t.Fatal("wrong buf value")
-	}
-
-	if buf[1] != 0x7F {
-		t.Fatal("wrong buf value")
-	}
-
-	n = PutUvarint(buf, 2289)
-	if n != 3 {
-		t.Fatalf("n must be 3, got %d", n)
-	}
-
-	if buf[0] != 0xF1 {
-		t.Fatal("wrong buf value")
-	}
-
-	if buf[1] != 0x80 {
-		t.Fatal("wrong buf value")
-	}
-
-	if buf[2] != 0x00 {
-		t.Fatal("wrong buf value")
+			n := PutUvarint(buf, tc.have)
+			require.Equal(t, len(tc.expected), n)
+			assert.Equal(t, tc.expected, buf[:n])
+		})
 	}
 }
 
 func TestGetUVarint(t *testing.T) {
-	var (
-		n uint64
-		c int
-	)
-
-	n, c = Uvarint([]byte{0xF0})
-	if n != uint64(0) {
-		t.Fatalf("n must be 0, got %d", n)
+	testCases := []struct {
+		name     string
+		have     []byte
+		expected uint64
+		read     int
+	}{
+		{"ShouldRefuseTruncatedVarint", []byte{0xF0}, 0, -1},
+		{"ShouldDecodeOneByteMaximum", []byte{0xEF}, 239, 1},
+		{"ShouldDecodeTwoByteValue", []byte{0xF1, 0x00}, 241, 2},
+		{"ShouldDecodeTwoByteValueWithSecondByte", []byte{0xF0, 0x01}, 256, 2},
+		{"ShouldDecodeTwoByteMaximum", []byte{0xFF, 0x7F}, 2287, 2},
+		{"ShouldDecodeThreeByteValue", []byte{0xF1, 0x80, 0x00}, 2289, 3},
 	}
 
-	if c != -1 {
-		t.Fatalf("c must be -1, got %d", c)
-	}
-
-	n, c = Uvarint([]byte{0xEF})
-	if n != uint64(239) {
-		t.Fatalf("n must be 239, got %d", n)
-	}
-
-	if c != 1 {
-		t.Fatalf("c must be 1, got %d", c)
-	}
-
-	n, c = Uvarint([]byte{0xF1, 0x00})
-	if n != uint64(241) {
-		t.Fatalf("n must be 241, got %d", n)
-	}
-
-	if c != 2 {
-		t.Fatalf("c must be 2, got %d", c)
-	}
-
-	n, c = Uvarint([]byte{0xF0, 0x01})
-	if n != uint64(256) {
-		t.Fatalf("n must be 256, got %d", n)
-	}
-
-	if c != 2 {
-		t.Fatalf("c must be 2, got %d", c)
-	}
-
-	n, c = Uvarint([]byte{0xFF, 0x7F})
-	if n != uint64(2287) {
-		t.Fatalf("n must be 2287, got %d", n)
-	}
-
-	if c != 2 {
-		t.Fatalf("c must be 2, got %d", c)
-	}
-
-	n, c = Uvarint([]byte{0xF1, 0x80, 0x00})
-	if n != uint64(2289) {
-		t.Fatalf("n must be 2289, got %d", n)
-	}
-
-	if c != 3 {
-		t.Fatalf("c must be 3, got %d", c)
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			actual, read := Uvarint(tc.have)
+			assert.Equal(t, tc.expected, actual)
+			assert.Equal(t, tc.read, read)
+		})
 	}
 }
 
 func TestLoop(t *testing.T) {
 	buf := make([]byte, 10)
 
-	for i := 0; i < 1e6; i++ {
-		PutUvarint(buf, uint64(i))
+	for i := uint64(0); i < 1e6; i++ {
+		PutUvarint(buf, i)
 
-		n, _ := Uvarint(buf)
-		if n != uint64(i) {
-			t.Fatal("unexpected n value")
+		actual, _ := Uvarint(buf)
+		if actual != i {
+			require.Equal(t, i, actual)
 		}
 	}
 }
