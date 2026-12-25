@@ -206,6 +206,7 @@ func newBackend(t *testing.T) *backend {
 		b.mu.Unlock()
 
 		w.Header().Set("X-Backend", "secret")
+		w.Header().Set("Set-Cookie", "backend=1")
 		w.Header().Set("X-Internal", "secret")
 
 		if strings.HasPrefix(r.URL.Path, "/a") {

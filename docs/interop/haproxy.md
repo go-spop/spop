@@ -24,6 +24,9 @@ applies to 2.8.34, 3.0.33, 3.2.29, 3.3.20, 3.4.10 and 3.5.1.
   ```haproxy
   http-request deny deny_status 401 unless { var(txn.auth.allow) -m bool }
   ```
+- **Ask the agent after your other rules,** with `http-request send-spoe-group`. A message with `event on-frontend-http-request` is sent
+  before all `http-request` rules, so the agent sees `Host` and `X-Forwarded-For` as the client wrote them, also if a rule changes or
+  rejects them afterwards. The [examples](https://pkg.go.dev/github.com/go-spop/spop/agent#pkg-examples) have rules for these.
 - **Remove headers that the backend trusts** before you set those of the agent, or a client can send its own `Remote-User`.
 - **Do the same for the response** if the agent has to see it: an error at that point lets the response through as it is.
 - **Use `ScopeTransaction`** for the result. A variable in `ScopeSession` is there for later requests on the same connection too, which
@@ -69,6 +72,8 @@ if err := req.Check(); err != nil {
 - **`uint64` becomes signed,** so the largest one is -1.
 - **An argument without a value,** such as a header that isn't there, arrives as nil. Setting a variable to nil unsets it.
 - **Integers arrive as `int64`,** addresses as `net.IP`.
+- **`:authority` replaces `Host`** in HTTP/2 if they differ, without an error, so no rule can see that they did. In HTTP/1, a target with
+  another host than `Host` is a 400, unless `option accept-unsafe-violations-in-http-request` is set.
 - **Line breaks in a variable** are encoded as `%0D%0A` by `set-header` with `%[var(…)]`.
 - **`agent.WithIdleTimeout` can fail requests,** when HAProxy sends one just as the agent closes the connection. It is off by default. With a
   short one, 2 of 30 requests failed.
