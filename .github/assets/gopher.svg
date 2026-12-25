@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title desc">
+  <title id="title">SPOP Gopher</title>
+  <desc id="desc">A Go gopher in a doorman's cap in front of a shield. It lets one stream of requests through with a green sign, and stops another with its hand.</desc>
+  <defs>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7a4fd6"/>
+      <stop offset="1" stop-color="#2c1a66"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a3e8f5"/>
+      <stop offset="1" stop-color="#58bfd9"/>
+    </linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b3f73"/>
+      <stop offset="1" stop-color="#17244a"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe07a"/>
+      <stop offset="1" stop-color="#e79a12"/>
+    </linearGradient>
+    <linearGradient id="go" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4fdc8b"/>
+      <stop offset="1" stop-color="#159a55"/>
+    </linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd45e"/>
+      <stop offset="1" stop-color="#eca21c"/>
+    </linearGradient>
+    <clipPath id="inside"><path d="M256 20C300 52 372 58 444 44C470 150 476 250 440 338C408 412 336 464 256 494C176 464 104 412 72 338C36 250 42 150 68 44C140 58 212 52 256 20Z"/></clipPath>
+  </defs>
+
+  <!-- shield -->
+  <path d="M256 20C300 52 372 58 444 44C470 150 476 250 440 338C408 412 336 464 256 494C176 464 104 412 72 338C36 250 42 150 68 44C140 58 212 52 256 20Z" fill="url(#shield)"/>
+
+  <!-- streams: the one on the left is stopped, the one on the right goes on -->
+  <g clip-path="url(#inside)" fill="none" stroke-linecap="round" stroke-width="9">
+    <path d="M50 218H126M50 242H138M50 266H120" stroke="#ff8f8f" stroke-dasharray="16 17"/>
+    <path d="M424 276H490M416 300H490M424 324H490" stroke="#7df0ae" stroke-dasharray="22 14"/>
+  </g>
+  <path d="M256 20C300 52 372 58 444 44C470 150 476 250 440 338C408 412 336 464 256 494C176 464 104 412 72 338C36 250 42 150 68 44C140 58 212 52 256 20Z" fill="none" stroke="#1b0f42" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M256 20C300 52 372 58 444 44C470 150 476 250 440 338C408 412 336 464 256 494C176 464 104 412 72 338C36 250 42 150 68 44C140 58 212 52 256 20Z" fill="none" stroke="#c9b3ff" stroke-width="5" stroke-linejoin="round"/>
+
+  <g stroke="#16323a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- ears -->
+    <circle cx="168" cy="166" r="21" fill="url(#fur)"/>
+    <circle cx="344" cy="166" r="21" fill="url(#fur)"/>
+    <circle cx="168" cy="166" r="9" fill="#4aa9c1" stroke="none"/>
+    <circle cx="344" cy="166" r="9" fill="#4aa9c1" stroke="none"/>
+
+    <!-- body -->
+    <path d="M256 118C330 118 358 172 361 250L366 372C368 424 322 446 256 446C190 446 144 424 146 372L151 250C154 172 182 118 256 118Z" fill="url(#fur)"/>
+
+    <!-- eyes -->
+    <circle cx="209" cy="216" r="38" fill="#fff"/>
+    <circle cx="303" cy="216" r="38" fill="#fff"/>
+    <circle cx="197" cy="221" r="14" fill="#16323a" stroke="none"/>
+    <circle cx="291" cy="221" r="14" fill="#16323a" stroke="none"/>
+    <circle cx="202" cy="215" r="5" fill="#fff" stroke="none"/>
+    <circle cx="296" cy="215" r="5" fill="#fff" stroke="none"/>
+
+    <!-- snout, teeth, nose -->
+    <path d="M246 280h20v17a4 4 0 0 1-4 4h-12a4 4 0 0 1-4-4Z" fill="#fff"/>
+    <path d="M256 282v18" stroke-width="3"/>
+    <ellipse cx="256" cy="270" rx="34" ry="20" fill="#f6d2a2"/>
+    <ellipse cx="256" cy="259" rx="14" ry="9" fill="#3b2a20"/>
+
+    <!-- cap -->
+    <path d="M170 128C166 92 200 66 256 66C312 66 346 92 342 128L336 154Q256 128 176 154Z" fill="url(#cap)"/>
+    <path d="M176 138Q256 112 336 138L334 160Q256 134 178 160Z" fill="url(#gold)"/>
+    <path d="M178 160Q256 134 334 160Q318 182 256 176Q194 182 178 160Z" fill="#101a36"/>
+    <path d="M256 78l17 6v13c0 12-8 19-17 24c-9-5-17-12-17-24v-13Z" fill="url(#gold)" stroke-width="4"/>
+
+    <!-- coat buttons and collar -->
+    <path d="M196 322L256 352L316 322" fill="none" stroke="#2b3f73" stroke-width="12"/>
+    <circle cx="256" cy="380" r="8" fill="url(#gold)" stroke-width="4"/>
+    <circle cx="256" cy="408" r="8" fill="url(#gold)" stroke-width="4"/>
+
+    <!-- left arm: stop -->
+    <path d="M168 330C144 344 128 348 114 342" fill="none" stroke="#16323a" stroke-width="32"/>
+    <path d="M168 330C144 344 128 348 114 342" fill="none" stroke="#6fcbe0" stroke-width="22"/>
+    <path d="M82 346V304a7 7 0 0 1 14 0V294a7 7 0 0 1 14 0V298a7 7 0 0 1 14 0V310a7 7 0 0 1 14 0V346C138 366 126 376 110 376S82 366 82 346Z" fill="#f6d2a2"/>
+    <path d="M96 304V326M110 300V326M124 308V326" fill="none" stroke-width="4"/>
+
+    <!-- sign: go -->
+    <path d="M396 246V372" stroke="#16323a" stroke-width="15"/>
+    <path d="M396 246V372" stroke="#e9e3d4" stroke-width="7"/>
+    <circle cx="396" cy="206" r="44" fill="url(#go)"/>
+    <circle cx="396" cy="206" r="35" fill="none" stroke="#dbffe9" stroke-width="4"/>
+    <path d="M375 207L390 222L418 191" fill="none" stroke="#fff" stroke-width="12"/>
+
+    <!-- right arm holding the sign -->
+    <path d="M346 334C362 344 376 344 388 336" fill="none" stroke="#16323a" stroke-width="32"/>
+    <path d="M346 334C362 344 376 344 388 336" fill="none" stroke="#6fcbe0" stroke-width="22"/>
+    <circle cx="396" cy="326" r="16" fill="#f6d2a2"/>
+
+    <!-- name plate -->
+    <rect x="150" y="424" width="212" height="56" rx="14" fill="url(#plate)" stroke="#5b3606"/>
+    <circle cx="167" cy="452" r="4" fill="#5b3606" stroke="none"/>
+    <circle cx="345" cy="452" r="4" fill="#5b3606" stroke="none"/>
+  </g>
+  <!-- S P O P, as paths so that it looks the same with any font -->
+  <g fill="none" stroke="#3a2104" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M211 441C206 435 188 435 188 444C188 453 212 450 212 460C212 469 193 469 187 463"/>
+    <path d="M227 466V438H239A8.5 8.5 0 0 1 239 455H227"/>
+    <ellipse cx="275" cy="452" rx="13" ry="14"/>
+    <path d="M304 466V438H316A8.5 8.5 0 0 1 316 455H304"/>
+  </g>
+</svg>

@@ -4,241 +4,86 @@ SPDX-FileCopyrightText: 2026 The go-spop Maintainers
 SPDX-License-Identifier: MIT
 -->
 
-# HAProxy SPOP Library [![Go Report Card](https://goreportcard.com/badge/github.com/go-spop/spop)](https://goreportcard.com/report/github.com/go-spop/spop) ![](https://github.com/go-spop/spop/workflows/Test/badge.svg)
+# HAProxy SPOP Library
 
-Terms from the [HAProxy SPOE specification]:
+<p>
+  <a href="https://pkg.go.dev/github.com/go-spop/spop"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/go-reference-blue.svg?logo=go&logoColor=%2300add8&mode=dark&size=sm&variant=outline"><img alt="Go Reference" src="https://shieldcn.dev/badge/go-reference-blue.svg?logo=go&logoColor=%2300add8&mode=light&size=sm&variant=outline"></picture></a>
+  <a href="#compatibility"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/haproxy-3.2%20and%20newer-blue.svg?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBkPSJNMTIgMEMxNC41IDEuOCAxOCAyLjIgMjIgMS40QzIzLjUgOCAyMyAxMyAyMSAxNi41QzE5IDIwIDE2IDIyLjMgMTIgMjRDOCAyMi4zIDUgMjAgMyAxNi41QzEgMTMgLjUgOCAyIDEuNEM2IDIuMiA5LjUgMS44IDEyIDBaTTYgMTFMNC4yIDEzTDEwLjIgMTguNUwyMCA4LjVMMTggNi41TDEwLjEgMTQuNVoiLz48L3N2Zz4%3D&logoColor=%237a4fd6&mode=dark&size=sm&variant=outline"><img alt="HAProxy" src="https://shieldcn.dev/badge/haproxy-3.2%20and%20newer-blue.svg?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBkPSJNMTIgMEMxNC41IDEuOCAxOCAyLjIgMjIgMS40QzIzLjUgOCAyMyAxMyAyMSAxNi41QzE5IDIwIDE2IDIyLjMgMTIgMjRDOCAyMi4zIDUgMjAgMyAxNi41QzEgMTMgLjUgOCAyIDEuNEM2IDIuMiA5LjUgMS44IDEyIDBaTTYgMTFMNC4yIDEzTDEwLjIgMTguNUwyMCA4LjVMMTggNi41TDEwLjEgMTQuNVoiLz48L3N2Zz4%3D&logoColor=%237a4fd6&mode=light&size=sm&variant=outline"></picture></a>
+  <a href="https://github.com/go-spop/spop/actions/workflows/go.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Factions%2Fworkflow%2Fstatus%2Fgo-spop%2Fspop%2Fgo.yml.json%3Fbranch%3Dmaster&query=%24.message&label=build&logo=githubactions&logoColor=%232088ff&mode=dark&size=sm&variant=outline"><img alt="Build" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Factions%2Fworkflow%2Fstatus%2Fgo-spop%2Fspop%2Fgo.yml.json%3Fbranch%3Dmaster&query=%24.message&label=build&logo=githubactions&logoColor=%232088ff&mode=light&size=sm&variant=outline"></picture></a>
+  <a href="https://github.com/go-spop/spop/tags"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Fv%2Ftag%2Fgo-spop%2Fspop.json%3Fsort%3Dsemver&query=%24.message&label=tag&logo=github&logoColor=%23ffffff&mode=dark&size=sm&variant=outline"><img alt="GitHub Tag" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Fv%2Ftag%2Fgo-spop%2Fspop.json%3Fsort%3Dsemver&query=%24.message&label=tag&logo=github&logoColor=%23181717&mode=light&size=sm&variant=outline"></picture></a>
+  <a href="https://github.com/go-spop/spop/blob/master/go.mod"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Fgo-mod%2Fgo-version%2Fgo-spop%2Fspop.json&query=%24.message&label=go&logo=go&logoColor=%2300add8&mode=dark&size=sm&variant=outline"><img alt="Go Version" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Fgo-mod%2Fgo-version%2Fgo-spop%2Fspop.json&query=%24.message&label=go&logo=go&logoColor=%2300add8&mode=light&size=sm&variant=outline"></picture></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/go-spop/spop"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fossf-scorecard%2Fgithub.com%2Fgo-spop%2Fspop.json&query=%24.message&label=openssf%20scorecard&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMzAgMjMwIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGQ9Ik0xMTgsMiAxMzIsMiAxNDUsNyAxNTYsMTcgMTYzLDM0IDE2MSw1MiAxNDUsNzcgMTM0LDEwNCAxMjksMTIzIDEzNCwxMjUgMTQ2LDEzOSAxNTksMTQxIDE2MywxMzYgMTY2LDEzNiAxODEsMTQ4IDE5NCwxNTMgMjEyLDE1MyAyMTYsMTUxIDIyMSwxNTMgMjI3LDE4NyAyMjUsMjI5IDI3LDIyOSAyNywyMjQgMzUsMjE2IDI0LDE5NCAyNCwxODUgMjcsMTc5IDU0LDE1MCA3MCwxMzkgODMsMTM0IDg2LDEyNSA5OCwxMTggMTAyLDEwNyAxMjAsNzggMTEyLDc1IDg2LDgyIDYxLDgyIDU2LDc4IDU2LDc1IDYzLDY2IDg4LDQ0IDg4LDMxIDk1LDE2IDEwNSw3IDExOCwyWiIvPjwvc3ZnPg%3D%3D&logoColor=%238fb8d8&mode=dark&size=sm&variant=outline"><img alt="OpenSSF Scorecard" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fossf-scorecard%2Fgithub.com%2Fgo-spop%2Fspop.json&query=%24.message&label=openssf%20scorecard&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMzAgMjMwIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGQ9Ik0xMTgsMiAxMzIsMiAxNDUsNyAxNTYsMTcgMTYzLDM0IDE2MSw1MiAxNDUsNzcgMTM0LDEwNCAxMjksMTIzIDEzNCwxMjUgMTQ2LDEzOSAxNTksMTQxIDE2MywxMzYgMTY2LDEzNiAxODEsMTQ4IDE5NCwxNTMgMjEyLDE1MyAyMTYsMTUxIDIyMSwxNTMgMjI3LDE4NyAyMjUsMjI5IDI3LDIyOSAyNywyMjQgMzUsMjE2IDI0LDE5NCAyNCwxODUgMjcsMTc5IDU0LDE1MCA3MCwxMzkgODMsMTM0IDg2LDEyNSA5OCwxMTggMTAyLDEwNyAxMjAsNzggMTEyLDc1IDg2LDgyIDYxLDgyIDU2LDc4IDU2LDc1IDYzLDY2IDg4LDQ0IDg4LDMxIDk1LDE2IDEwNSw3IDExOCwyWiIvPjwvc3ZnPg%3D%3D&logoColor=%230f3b63&mode=light&size=sm&variant=outline"></picture></a>
+  <a href="https://github.com/go-spop/spop/blob/master/LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/go-spop/spop/license.svg?logo=opensourceinitiative&logoColor=%233da639&mode=dark&size=sm&variant=outline"><img alt="License" src="https://shieldcn.dev/github/go-spop/spop/license.svg?logo=opensourceinitiative&logoColor=%233da639&mode=light&size=sm&variant=outline"></picture></a>
+</p>
 
+<p align="center">
+  <img src=".github/assets/gopher.svg" alt="A Go gopher in a doorman's cap in front of a shield, holding a green sign with a tick and raising a hand to stop" width="280">
+</p>
+
+This library is for agents that HAProxy asks about its traffic. HAProxy sends what it knows about a request or a
+connection, and the agent answers with variables that the rules of HAProxy can use: to allow or deny, to redirect, or to
+change headers. The protocol is SPOP, the Stream Processing Offload Protocol, and is part of the
+[SPOE specification](https://www.haproxy.org/download/3.4/doc/SPOE.txt).
+
+```shell
+go get github.com/go-spop/spop
 ```
-* SPOE : Stream Processing Offload Engine.
 
-    A SPOE is a filter talking to servers managed by a SPOA to offload the
-    stream processing. An engine is attached to a proxy. A proxy can have
-    several engines. Each engine is linked to an agent and only one.
+## Go Version Support
 
-* SPOA : Stream Processing Offload Agent.
+This library needs **go 1.27** or newer, as the `go.mod` says.
 
-    A SPOA is a service that will receive info from a SPOE to offload the
-    stream processing. An agent manages several servers. It uses a backend to
-    reference all of them. By extension, these servers can also be called
-    agents.
+## Usage
 
-* SPOP : Stream Processing Offload Protocol, used by SPOEs to talk to SPOA
-         servers.
+The agent calls a function for each question of HAProxy, which sets variables:
 
-    This protocol is used by engines to talk to agents. It is an in-house
-    binary protocol described in this documentation.
+```go
+listener, err := net.Listen("tcp", "127.0.0.1:9000")
+if err != nil {
+	return err
+}
+
+a := agent.New(func(ctx context.Context, req *request.Request) {
+	m, err := req.Messages.GetByName("get-ip-reputation")
+	if err != nil {
+		return
+	}
+
+	if ip, ok := m.KV.Get("ip"); ok {
+		req.Actions.SetVar(action.ScopeSession, "ip_score", score(ip))
+	}
+}, logger.NewDefaultLog())
+
+return a.Serve(listener)
 ```
 
-This library implements SPOP to implement a SPOA in go.
+`Shutdown` stops it without losing the questions that wait for an answer. See the
+[package documentation](https://pkg.go.dev/github.com/go-spop/spop/agent) for that, and for the limits and timeouts.
+
+## Feature Support
+
+Legend: ✅ supported, ❌ not supported.
+
+| Feature                                                                                               | Status | Notes                                                               |
+| ----------------------------------------------------------------------------------------------------- | :----: | ------------------------------------------------------------------- |
+| [Section 3.1: Data types](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L635)           |   ✅   | All types. `any` in Go, with `net.IP` for addresses                 |
+| [Section 3.2: Frames](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L673)               |   ✅   | Up to the agreed `max-frame-size`                                   |
+| [Section 3.2.1: Pipelining](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L736)         |   ✅   | `agent.WithMaxInFlight` limits the requests at once on a connection |
+| [Section 3.2.4: Handshake](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L860)          |   ✅   | SPOP 2.0, with `max-frame-size` and health checks                   |
+| [Section 3.2.8: Disconnects](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L956)        |   ✅   | In both directions                                                  |
+| [Section 3.3: Events and messages](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1002) |   ✅   |                                                                     |
+| [Section 3.4: Actions](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1053)             |   ✅   | `SetVar` and `UnsetVar` in all scopes                               |
+| [Section 3.5: Errors](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1102)              |   ✅   |                                                                     |
+| Fragmentation and `async`                                                                             |   ❌   | HAProxy 3.1 removed both                                            |
 
 ## Compatibility
 
-Supports HAProxy 3.2 and newer, which covers every branch carrying the SPOE
-filter rewritten in 3.1: 3.2 LTS, 3.3 and 3.4 LTS.
+HAProxy 3.2 and newer are supported. Older versions speak the same version of the protocol, but 3.0 and 2.x can split what
+is larger than `max-frame-size` into fragments, which this library doesn't put together again.
 
-Those branches negotiate one capability, `pipelining`, which is the one this
-library advertises. HAProxy removed `async` and payload fragmentation in the
-rewrite: it now sets the FIN bit on every frame it sends and closes the
-connection on any frame received without it, so neither is implemented here.
+## Thanks
 
-Older branches speak the same protocol version and interoperate on the healthy
-path, but 3.0 LTS and 2.x fragment payloads larger than `max-frame-size` by
-default, which this library does not reassemble.
+This library began as a fork of [negasus/haproxy-spoe-go](https://github.com/negasus/haproxy-spoe-go) by Andrew Privalov.
 
-## Install
-
-```
-go get -u github.com/go-spop/spop
-```
-
-## Example
-
-Section 2.5 of the [HAProxy SPOE specification] describes a simple IP reputation service:
-
-> Here is a simple but complete example that sends client-ip address to a ip
-  reputation service. This service can set the variable "ip_score" which is an
-  integer between 0 and 100, indicating its reputation (100 means totally safe
-  and 0 a blacklisted IP with no doubt).
-
-Example implementation in go:
-
-```go
-package main
-
-import (
-	"context"
-	"errors"
-	"log"
-	"math/rand"
-	"net"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
-
-    "github.com/go-spop/spop/action"
-    "github.com/go-spop/spop/agent"
-    "github.com/go-spop/spop/logger"
-    "github.com/go-spop/spop/request"
-)
-
-func main() {
-
-	log.Print("listen 3000")
-
-	listener, err := net.Listen("tcp4", "127.0.0.1:3000")
-	if err != nil {
-		log.Printf("error create listener, %v", err)
-		os.Exit(1)
-	}
-	defer listener.Close()
-
-	a := agent.New(handler, logger.NewDefaultLog())
-
-	// Drain on SIGINT/SIGTERM: stop accepting, let in-flight handlers finish
-	// and their ACKs go out, say goodbye on every connection, then close.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	// Serve returns as soon as the listener closes, before the drain finishes.
-	// main waits on drained so the process does not exit; and kill the
-	// Shutdown goroutine; mid-drain.
-	drained := make(chan struct{})
-
-	go func() {
-		defer close(drained)
-		<-ctx.Done()
-
-		grace, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-
-		if err := a.Shutdown(grace); err != nil {
-			log.Printf("shutdown did not finish in time: %v\n", err)
-		}
-	}()
-
-	if err := a.Serve(listener); err != nil && !errors.Is(err, agent.ErrShutdown) {
-		log.Printf("error agent serve: %+v\n", err)
-		return
-	}
-
-	// Serve only returns ErrShutdown once Shutdown has been called, so this is
-	// reached only when something is actually draining.
-	<-drained
-}
-
-func handler(ctx context.Context, req *request.Request) {
-
-	// ctx is cancelled when the connection goes away or the agent shuts down.
-	// A handler doing slow work should select on ctx.Done() and give up.
-
-	log.Printf("handle request EngineID: '%s', StreamID: '%d', FrameID: '%d' with %d messages\n", req.EngineID, req.StreamID, req.FrameID, req.Messages.Len())
-
-	messageName := "get-ip-reputation"
-
-	mes, err := req.Messages.GetByName(messageName)
-	if err != nil {
-		log.Printf("message %s not found: %v", messageName, err)
-		return
-	}
-
-	ipValue, ok := mes.KV.Get("ip")
-	if !ok {
-		log.Printf("var 'ip' not found in message")
-		return
-	}
-
-	ip, ok := ipValue.(net.IP)
-	if !ok {
-		log.Printf("var 'ip' has wrong type. expect IP addr")
-		return
-	}
-
-	ipScore := rand.Intn(100)
-
-	log.Printf("IP: %s, send score '%d'", ip.String(), ipScore)
-
-	req.Actions.SetVar(action.ScopeSession, "ip_score", ipScore)
-}
-```
-
-## API
-
-### Messages
-
-Getting request data is possible through `Request.Messages`
-
-#### Len() int
-
-Returns count of messages in request
-
-```
-count := request.Messages.Len()
-```
-
-#### GetByName(name string) (*Message, error)
-
-Returns message by name and error if not exists
-
-```
-mes, err := request.Messages.GetByName("get-ip-reputation")
-```
-
-#### GetByIndex(idx int) (*Message, error)
-
-Returns message by index and error if not exists
-
-```
-mes, err := request.Messages.GetByIndex(0)
-```
-
-### Message
-
-Represents one message, sent by HAProxy
-
-Message has two fields
-- Name string
-- KV   *kv.KV
-
-KV contains key-value data of message
-
-### Actions
-
-Actions is used for sending a response to HAProxy
-
-#### SetVar(scope Scope, name string, value any)
-
-Set variable with `name` to `value` in specific `scope` (see bellow)
-
-```
-request.Actions.SetVar(action.ScopeSession, "ip_score", 10)
-```
-
-#### UnsetVar(scope Scope, name string)
-
-Unset variable with `name` in specific `scope`
-
-```
-request.Actions.UnsetVar(action.ScopeSession, "ip_score")
-```
-
-#### Actions Scopes
-- ScopeProcess
-- ScopeSession
-- ScopeTransaction
-- ScopeRequest
-- ScopeResponse
-
-### KV (key-value)
-
-Contains message key-value data sent by HAProxy
-
-#### Get(key string) (any, bool)
-
-Returns value by name. If key doesn't exist, last returned value will be set to False
-
-```
-ipValue, ok := message.KV.Get("ip")
-```
-
-[HAProxy SPOE specification]: https://www.haproxy.org/download/3.4/doc/SPOE.txt
+The mascot is based on the Go gopher, designed by [Renée French](https://reneefrench.blogspot.com/) and licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
