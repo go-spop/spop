@@ -5,10 +5,14 @@
 package client
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/go-spop/spop/frame"
 )
+
+// ErrMaxFrameSize reports an AGENT-HELLO without a max-frame-size that can be used.
+var ErrMaxFrameSize = errors.New("client: the max-frame-size of the agent can't be used")
 
 // DisconnectError reports an AGENT-DISCONNECT frame that came instead of an
 // answer. The status codes are those of SPOE section 3.5.
