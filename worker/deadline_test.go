@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -22,61 +23,69 @@ import (
 )
 
 func TestWorkerHandshakeTimeoutDisconnects(t *testing.T) {
-	conn := startWorkerTimeouts(t, Timeouts{Handshake: 50 * time.Millisecond})
-	reader := bufio.NewReader(conn)
+	synctest.Test(t, func(t *testing.T) {
+		conn := startWorkerTimeouts(t, Timeouts{Handshake: 50 * time.Millisecond})
+		reader := bufio.NewReader(conn)
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeTimeout)
+		assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeTimeout)
 
-	_, err := reader.ReadByte()
-	require.ErrorIs(t, err, io.EOF)
+		_, err := reader.ReadByte()
+		require.ErrorIs(t, err, io.EOF)
+	})
 }
 
 func TestWorkerIdleTimeoutDisconnects(t *testing.T) {
-	conn := startWorkerTimeouts(t, Timeouts{Idle: 50 * time.Millisecond})
-	reader := bufio.NewReader(conn)
+	synctest.Test(t, func(t *testing.T) {
+		conn := startWorkerTimeouts(t, Timeouts{Idle: 50 * time.Millisecond})
+		reader := bufio.NewReader(conn)
 
-	hello := haproxyHello(t)
-	defer frame.ReleaseFrame(hello)
+		hello := haproxyHello(t)
+		defer frame.ReleaseFrame(hello)
 
-	_, err := hello.Encode(conn)
-	require.NoError(t, err)
+		_, err := hello.Encode(conn)
+		require.NoError(t, err)
 
-	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
+		require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeTimeout)
+		assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeTimeout)
 
-	_, err = reader.ReadByte()
-	require.ErrorIs(t, err, io.EOF)
+		_, err = reader.ReadByte()
+		require.ErrorIs(t, err, io.EOF)
+	})
 }
 
 func TestWorkerHandshakeTimeoutDoesNotOutliveTheHandshake(t *testing.T) {
-	conn := startWorkerTimeouts(t, Timeouts{Handshake: 50 * time.Millisecond})
-	reader := bufio.NewReader(conn)
+	synctest.Test(t, func(t *testing.T) {
+		conn := startWorkerTimeouts(t, Timeouts{Handshake: 50 * time.Millisecond})
+		reader := bufio.NewReader(conn)
 
-	hello := haproxyHello(t)
-	defer frame.ReleaseFrame(hello)
+		hello := haproxyHello(t)
+		defer frame.ReleaseFrame(hello)
 
-	_, err := hello.Encode(conn)
-	require.NoError(t, err)
+		_, err := hello.Encode(conn)
+		require.NoError(t, err)
 
-	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
+		require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
-	assertStaysOpen(t, conn, reader)
+		assertStaysOpen(t, conn, reader)
+	})
 }
 
 func TestWorkerZeroIdleTimeoutNeverFires(t *testing.T) {
-	conn := startWorkerTimeouts(t, Timeouts{})
-	reader := bufio.NewReader(conn)
+	synctest.Test(t, func(t *testing.T) {
+		conn := startWorkerTimeouts(t, Timeouts{})
+		reader := bufio.NewReader(conn)
 
-	hello := haproxyHello(t)
-	defer frame.ReleaseFrame(hello)
+		hello := haproxyHello(t)
+		defer frame.ReleaseFrame(hello)
 
-	_, err := hello.Encode(conn)
-	require.NoError(t, err)
+		_, err := hello.Encode(conn)
+		require.NoError(t, err)
 
-	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
+		require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
-	assertStaysOpen(t, conn, reader)
+		assertStaysOpen(t, conn, reader)
+	})
 }
 
 func startWorkerTimeouts(t *testing.T, timeouts Timeouts) net.Conn {

@@ -11,6 +11,7 @@ import (
 	"os"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -127,50 +128,54 @@ func TestConnWriteFrameFailsWhenClosed(t *testing.T) {
 }
 
 func TestConnWritePayloadHonoursTheWriteTimeout(t *testing.T) {
-	client, server := net.Pipe()
-	defer client.Close()
+	synctest.Test(t, func(t *testing.T) {
+		client, server := net.Pipe()
+		defer client.Close()
 
-	c := NewConn(server)
-	c.SetWriteTimeout(50 * time.Millisecond)
+		c := NewConn(server)
+		c.SetWriteTimeout(50 * time.Millisecond)
 
-	done := make(chan error, 1)
-	go func() {
-		done <- c.WriteFrame([]byte{0x00, 0x00, 0x00, 0x01, 0x65})
-	}()
+		done := make(chan error, 1)
+		go func() {
+			done <- c.WriteFrame([]byte{0x00, 0x00, 0x00, 0x01, 0x65})
+		}()
 
-	select {
-	case err := <-done:
-		require.ErrorIs(t, err, os.ErrDeadlineExceeded)
-	case <-time.After(5 * time.Second):
-		require.FailNow(t, "the write never returned; the timeout was not applied")
-	}
+		select {
+		case err := <-done:
+			require.ErrorIs(t, err, os.ErrDeadlineExceeded)
+		case <-time.After(5 * time.Second):
+			require.FailNow(t, "the write never returned; the timeout was not applied")
+		}
+	})
 }
 
 func TestConnWritePayloadZeroTimeoutDoesNotExpire(t *testing.T) {
-	client, server := net.Pipe()
-	defer client.Close()
+	synctest.Test(t, func(t *testing.T) {
+		client, server := net.Pipe()
+		defer client.Close()
 
-	c := NewConn(server)
+		c := NewConn(server)
 
-	expected := []byte{0x00, 0x00, 0x00, 0x01, 0x65}
+		expected := []byte{0x00, 0x00, 0x00, 0x01, 0x65}
 
-	done := make(chan error, 1)
-	go func() {
-		done <- c.WriteFrame(expected)
-	}()
+		done := make(chan error, 1)
+		go func() {
+			done <- c.WriteFrame(expected)
+		}()
 
-	time.Sleep(100 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 
-	actual := make([]byte, len(expected))
-	_, err := io.ReadFull(client, actual)
-	require.NoError(t, err)
-
-	select {
-	case err := <-done:
+		actual := make([]byte, len(expected))
+		_, err := io.ReadFull(client, actual)
 		require.NoError(t, err)
-	case <-time.After(5 * time.Second):
-		require.FailNow(t, "the write never returned")
-	}
+
+		select {
+		case err := <-done:
+			require.NoError(t, err)
+		case <-time.After(5 * time.Second):
+			require.FailNow(t, "the write never returned")
+		}
+	})
 }
 
 func TestConnWritePayloadClearsTheDeadlineAfterwards(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"context"
 	"net"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -19,31 +20,33 @@ import (
 )
 
 func TestWorkerAckAlwaysReturnsOnItsOwnConnection(t *testing.T) {
-	handler := func(_ context.Context, r *request.Request) {
-		r.Actions.SetVar(action.ScopeSession, "answer", "42")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		handler := func(_ context.Context, r *request.Request) {
+			r.Actions.SetVar(action.ScopeSession, "answer", "42")
+		}
 
-	first := startWorkerWith(t, handler)
-	second := startWorkerWith(t, handler)
+		first := startWorkerWith(t, handler)
+		second := startWorkerWith(t, handler)
 
-	handshakeAnnouncingAsync(t, first, "engine-1")
-	secondReader := handshakeAnnouncingAsync(t, second, "engine-1")
+		handshakeAnnouncingAsync(t, first, "engine-1")
+		secondReader := handshakeAnnouncingAsync(t, second, "engine-1")
 
-	answerOneNotify(t, second, secondReader, 99, 99)
+		answerOneNotify(t, second, secondReader, 99, 99)
 
-	notify := frame.AcquireFrame()
-	defer frame.ReleaseFrame(notify)
+		notify := frame.AcquireFrame()
+		defer frame.ReleaseFrame(notify)
 
-	notify.Type = frame.TypeNotify
-	notify.StreamID = 7
-	notify.FrameID = 9
+		notify.Type = frame.TypeNotify
+		notify.StreamID = 7
+		notify.FrameID = 9
 
-	_, err := notify.Encode(first)
-	require.NoError(t, err)
+		_, err := notify.Encode(first)
+		require.NoError(t, err)
 
-	require.NoError(t, first.Close())
+		require.NoError(t, first.Close())
 
-	assertNoFrame(t, second, secondReader)
+		assertNoFrame(t, second, secondReader)
+	})
 }
 
 func assertNoFrame(t *testing.T, conn net.Conn, reader *bufio.Reader) {

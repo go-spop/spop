@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -44,35 +45,37 @@ func TestWorkerClosesWhenAnAckCannotBeEncoded(t *testing.T) {
 }
 
 func TestWorkerClosesWhenAnAckWriteFails(t *testing.T) {
-	client, server := net.Pipe()
+	synctest.Test(t, func(t *testing.T) {
+		client, server := net.Pipe()
 
-	t.Cleanup(func() { client.Close() })
+		t.Cleanup(func() { client.Close() })
 
-	conn := transport.NewConn(server)
-	conn.SetWriteTimeout(50 * time.Millisecond)
+		conn := transport.NewConn(server)
+		conn.SetWriteTimeout(50 * time.Millisecond)
 
-	go Handle(conn, Config{
-		Handler: func(_ context.Context, r *request.Request) {
-			r.Actions.SetVar(action.ScopeSession, "answer", "42")
-		},
-		Logger: logger.NewNop(),
+		go Handle(conn, Config{
+			Handler: func(_ context.Context, r *request.Request) {
+				r.Actions.SetVar(action.ScopeSession, "answer", "42")
+			},
+			Logger: logger.NewNop(),
+		})
+
+		require.NoError(t, client.SetDeadline(time.Now().Add(5*time.Second)))
+
+		reader := bufio.NewReader(client)
+
+		hello := haproxyHello(t)
+		defer frame.ReleaseFrame(hello)
+
+		_, err := hello.Encode(client)
+		require.NoError(t, err)
+
+		require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
+
+		writeNotify(t, client, 1, 1)
+
+		waitUntilClosed(t, conn)
 	})
-
-	require.NoError(t, client.SetDeadline(time.Now().Add(5*time.Second)))
-
-	reader := bufio.NewReader(client)
-
-	hello := haproxyHello(t)
-	defer frame.ReleaseFrame(hello)
-
-	_, err := hello.Encode(client)
-	require.NoError(t, err)
-
-	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
-
-	writeNotify(t, client, 1, 1)
-
-	waitUntilClosed(t, conn)
 }
 
 func waitUntilClosed(t *testing.T, conn *transport.Conn) {
