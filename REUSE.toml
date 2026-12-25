@@ -9,7 +9,7 @@ path = "**"
 precedence = "closest"
 
 [[annotations]]
-path = ["**/testdata/**", "**/go.sum", "**/Cargo.lock"]
+path = [".github/assets/**", "**/testdata/**", "**/go.sum", "**/Cargo.lock"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 The go-spop Authors"
 SPDX-License-Identifier = "MIT"
