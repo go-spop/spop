@@ -65,6 +65,41 @@ func TestAgentMaxConnectionsServesOneAtATime(t *testing.T) {
 	require.Equal(t, frame.TypeAgentHello, readFrameType(t, secondReader))
 }
 
+func TestAgentMaxConnectionsIsSharedBetweenListeners(t *testing.T) {
+	testCases := []struct {
+		name   string
+		first  int
+		second int
+	}{
+		{"ShouldServeNextOnSameListener", 0, 0},
+		{"ShouldServeNextOnOtherListener", 0, 1},
+		{"ShouldServeNextOnFirstListener", 1, 0},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			a := NewAgent(noopHandler, WithLogger(slog.New(slog.DiscardHandler)), WithMaxConnections(1))
+			shutdownOnCleanup(t, a)
+
+			addrs := make([]string, 2)
+
+			for i := range addrs {
+				addrs[i], _ = serveOnAnEphemeralPort(t, a)
+			}
+
+			first, _ := dialAndHandshake(t, addrs[tc.first])
+
+			secondConn, secondReader := dialAndSendHello(t, addrs[tc.second])
+
+			assertNoReply(t, secondConn, secondReader)
+
+			first.Close()
+
+			require.Equal(t, frame.TypeAgentHello, readFrameType(t, secondReader))
+		})
+	}
+}
+
 func TestAgentShutdownWakesServeWaitingForAConnectionSlot(t *testing.T) {
 	a := NewAgent(noopHandler, WithLogger(slog.New(slog.DiscardHandler)), WithMaxConnections(1))
 	shutdownOnCleanup(t, a)
