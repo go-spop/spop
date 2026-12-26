@@ -22,9 +22,9 @@ import (
 func TestClientWithAgent(t *testing.T) {
 	c := NewClient(connect(t, noop))
 
-	require.NoError(t, c.Hello())
-	require.NoError(t, c.Notify())
-	require.NoError(t, c.Disconnect())
+	require.NoError(t, c.Hello(t.Context()))
+	require.NoError(t, c.Notify(t.Context()))
+	require.NoError(t, c.Disconnect(t.Context()))
 }
 
 func TestClientWithAgentConcurrent(t *testing.T) {
@@ -35,20 +35,20 @@ func TestClientWithAgentConcurrent(t *testing.T) {
 	loop := func(c *Client) {
 		defer wg.Done()
 
-		if !assert.NoError(t, c.Hello()) {
+		if !assert.NoError(t, c.Hello(t.Context())) {
 			return
 		}
 
 		for {
 			select {
 			case <-stop:
-				assert.NoError(t, c.Disconnect())
+				assert.NoError(t, c.Disconnect(t.Context()))
 
 				return
 			default:
 			}
 
-			if !assert.NoError(t, c.Notify()) {
+			if !assert.NoError(t, c.Notify(t.Context())) {
 				return
 			}
 		}
@@ -84,18 +84,18 @@ func TestClientWithAgentKeepsRequests(t *testing.T) {
 				return nil
 			}))
 
-			require.NoError(t, c.Hello())
+			require.NoError(t, c.Hello(t.Context()))
 
 			for i, have := range tc.have {
 				var messages spop.Messages
 
 				messages.Add("check").Args.Add("value", have)
 
-				_, err := c.Send(uint64(i+1), 1, messages)
+				_, err := c.Send(t.Context(), uint64(i+1), 1, messages)
 				require.NoError(t, err)
 			}
 
-			require.NoError(t, c.Disconnect())
+			require.NoError(t, c.Disconnect(t.Context()))
 
 			actual := make([]string, 0, len(kept))
 
@@ -119,15 +119,15 @@ func TestClientWithAgentKeepsRequests(t *testing.T) {
 func BenchmarkClientWithAgent(b *testing.B) {
 	c := NewClient(connect(b, noop))
 
-	require.NoError(b, c.Hello())
+	require.NoError(b, c.Hello(b.Context()))
 
 	for b.Loop() {
-		if err := c.Notify(); err != nil {
+		if err := c.Notify(b.Context()); err != nil {
 			require.NoError(b, err)
 		}
 	}
 
-	require.NoError(b, c.Disconnect())
+	require.NoError(b, c.Disconnect(b.Context()))
 }
 
 func noop(context.Context, *spop.Request) error { return nil }

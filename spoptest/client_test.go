@@ -36,7 +36,7 @@ func TestClientInitAcceptsAnAgentHello(t *testing.T) {
 		assert.NoError(t, err)
 	}()
 
-	require.NoError(t, c.Hello())
+	require.NoError(t, c.Hello(t.Context()))
 
 	<-replied
 }
@@ -51,7 +51,7 @@ func TestClientInitReportsAnUnreadableReply(t *testing.T) {
 		assert.NoError(t, err)
 	}()
 
-	require.Error(t, c.Hello())
+	require.Error(t, c.Hello(t.Context()))
 }
 
 func TestClientNotifyReportsAnUnreadableReply(t *testing.T) {
@@ -64,7 +64,7 @@ func TestClientNotifyReportsAnUnreadableReply(t *testing.T) {
 		assert.NoError(t, err)
 	}()
 
-	require.Error(t, c.Notify())
+	require.Error(t, c.Notify(t.Context()))
 }
 
 func newTestClient(t *testing.T) (*Client, net.Conn) {
