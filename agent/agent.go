@@ -27,9 +27,15 @@ func WithHandshakeTimeout(d time.Duration) Option {
 	return func(a *Agent) { a.timeouts.Handshake = d }
 }
 
-// WithIdleTimeout closes a connection that has carried no frame for d. Zero,
-// the default, disables it: closing idle connections is churn that has to be
-// coordinated with HAProxy's own "timeout idle".
+// WithIdleTimeout closes a connection that has carried no frame for d, unless a
+// handler is still running. Zero, the default, disables it.
+//
+// WARNING: HAProxy keeps connections to use them again, and can send a NOTIFY at
+// the moment the agent closes one. That request then fails. If this is needed, set
+// it to much more than HAProxy keeps an idle connection for. Since 3.1 that is up
+// to "pool-purge-delay" of the server, 5 seconds by default, after which it closes
+// half of them each time. Before that it is "timeout idle" of the spoe-agent (SPOE
+// section 2.2).
 func WithIdleTimeout(d time.Duration) Option {
 	return func(a *Agent) { a.timeouts.Idle = d }
 }
