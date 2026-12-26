@@ -81,9 +81,14 @@ func TestAgentShutdownCancelsHandlersWhenTheGracePeriodExpires(t *testing.T) {
 	entered := make(chan struct{})
 	cancelled := make(chan struct{})
 
+	var cause error
+
 	a := NewAgent(func(ctx context.Context, _ *Request) error {
 		close(entered)
 		<-ctx.Done()
+
+		cause = context.Cause(ctx)
+
 		close(cancelled)
 
 		return nil
@@ -110,6 +115,8 @@ func TestAgentShutdownCancelsHandlersWhenTheGracePeriodExpires(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		require.FailNow(t, "the handler was never cancelled")
 	}
+
+	require.ErrorIs(t, cause, ErrShutdown)
 }
 
 func TestAgentShutdownDoesNotWaitForAHandlerThatIgnoresItsContext(t *testing.T) {

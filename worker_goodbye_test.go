@@ -75,8 +75,9 @@ func newObservedWorker(t *testing.T) (net.Conn, *worker) {
 
 	require.NoError(t, client.SetDeadline(time.Now().Add(5*time.Second)))
 
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
+	ctx, cancel := context.WithCancelCause(context.Background())
+
+	t.Cleanup(func() { cancel(nil) })
 
 	conn := transport.NewConn(server)
 	conn.SetWriteTimeout(2 * time.Second)
