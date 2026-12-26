@@ -6,12 +6,18 @@ package spop
 
 import (
 	"bufio"
+	"context"
+	"log/slog"
+	"net"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/internal/frame"
+	"github.com/go-spop/spop/internal/transport"
 )
 
 func TestWorkerHandshakeRejectsHello(t *testing.T) {
@@ -132,28 +138,109 @@ func TestWorkerHandshakeAcceptsAnnouncedVersion(t *testing.T) {
 func TestWorkerHandshakeAnnouncesTheLowerFrameSize(t *testing.T) {
 	testCases := []struct {
 		name     string
+		agent    uint32
 		have     uint32
 		expected uint32
 	}{
-		{"ShouldUseHAProxyMaximumWhenLower", 16384, 16384},
-		{"ShouldUseAgentMaximumWhenLower", frame.MaxFrameSize * 4, frame.MaxFrameSize},
-		{"ShouldAcceptAgentMaximum", frame.MaxFrameSize, frame.MaxFrameSize},
-		{"ShouldAcceptFloor", 256, 256},
+		{"ShouldUseHAProxyMaximumWhenLower", 0, 16384, 16384},
+		{"ShouldUseAgentMaximumWhenLower", 0, frame.MaxFrameSize * 4, frame.MaxFrameSize},
+		{"ShouldAcceptAgentMaximum", 0, frame.MaxFrameSize, frame.MaxFrameSize},
+		{"ShouldAcceptFloor", 0, 256, 256},
+		{"ShouldUseAgentOptionWhenLower", 4096, 16384, 4096},
+		{"ShouldUseHAProxyMaximumWhenLowerThanAgentOption", 4096, 1024, 1024},
+		{"ShouldAcceptAgentOption", 4096, 4096, 4096},
+		{"ShouldUseAgentOptionOfFloor", 256, 16384, 256},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actual := exchangeHello(t, helloWith(t,
+			client, server := net.Pipe()
+
+			t.Cleanup(func() { client.Close() })
+
+			require.NoError(t, client.SetDeadline(time.Now().Add(5*time.Second)))
+
+			go serve(transport.NewConn(server), connConfig{
+				Handler:      func(context.Context, *Request) error { return nil },
+				Logger:       slog.New(slog.DiscardHandler),
+				MaxFrameSize: tc.agent,
+			})
+
+			hello := helloWith(t,
 				kvItem{"supported-versions", "2.0"},
 				kvItem{"max-frame-size", tc.have},
 				kvItem{"capabilities", "pipelining"},
-			))
+			)
+
+			_, err := hello.Encode(client)
+			require.NoError(t, err)
+
+			actual := readAgentFrame(t, bufio.NewReader(client))
 
 			require.Equal(t, frame.TypeAgentHello, actual.frameType)
 
 			size, ok := actual.kv.Get("max-frame-size")
 			assert.True(t, ok)
 			assert.Equal(t, tc.expected, size.Any())
+		})
+	}
+}
+
+func TestWorkerUsesTheFrameSizeOfTheAgent(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     int
+		expected Actions
+	}{
+		{"ShouldSendAnswerThatFits", 200, Actions{NewSetVar(ScopeTransaction, "url", strings.Repeat("a", 200))}},
+		{"ShouldFailAnswerAboveIt", 300, Actions{NewSetVar(ScopeTransaction, "error", int64(259))}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			client, server := net.Pipe()
+
+			t.Cleanup(func() { client.Close() })
+
+			require.NoError(t, client.SetDeadline(time.Now().Add(5*time.Second)))
+
+			size := make(chan uint32, 1)
+
+			go serve(transport.NewConn(server), connConfig{
+				Handler: func(_ context.Context, req *Request) error {
+					size <- req.MaxFrameSize
+
+					req.Actions.SetVar(ScopeTransaction, "url", strings.Repeat("a", tc.have))
+
+					return nil
+				},
+				Logger:       slog.New(slog.DiscardHandler),
+				MaxFrameSize: 256,
+			})
+
+			reader := bufio.NewReader(client)
+
+			_, err := haproxyHello(t).Encode(client)
+			require.NoError(t, err)
+
+			readAgentFrame(t, reader)
+
+			writeNotify(t, client, 1, 1)
+
+			ack := frame.NewFrame()
+
+			require.NoError(t, ack.Read(reader))
+
+			actions, err := actionsOf(ack)
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.expected, actions)
+			assert.Equal(t, uint32(256), <-size)
+
+			_, err = client.Write([]byte{0x00, 0x00, 0x01, 0x01, 0x03})
+			require.NoError(t, err)
+
+			assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeFrameTooBig)
 		})
 	}
 }

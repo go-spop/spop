@@ -412,6 +412,41 @@ func TestIdentifiers(t *testing.T) {
 	})
 }
 
+func TestMaxFrameSize(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     uint32
+		expected uint32
+	}{
+		{"ShouldUseSizeOfHAProxy", 0, 16380},
+		{"ShouldUseSizeOfAgent", 4096, 4096},
+	}
+
+	forEachVersion(t, func(t *testing.T, version string) {
+		for _, tc := range testCases {
+			t.Run(tc.name, func(t *testing.T) {
+				var actual atomic.Uint32
+
+				s := startAgent(t, func(_ context.Context, req *spop.Request) error {
+					actual.Store(req.MaxFrameSize)
+					req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
+
+					return nil
+				}, spop.WithMaxFrameSize(tc.have))
+				h := startHAProxy(t, version, s.addr)
+
+				// Section 3.2.5: the size of the agent "must be lower or equal to the
+				// value in the HAPROXY-HELLO frame", and is "used for all subsequent
+				// frames".
+				require.Equal(t, http.StatusOK, h.get(t, "/", nil).StatusCode)
+
+				assert.Equal(t, tc.expected, actual.Load())
+				assert.Empty(t, s.log.Lines())
+			})
+		}
+	})
+}
+
 func TestHealthCheck(t *testing.T) {
 	forEachVersion(t, func(t *testing.T, version string) {
 		s := startAgent(t, answer(t))
