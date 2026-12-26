@@ -53,7 +53,7 @@ func TestWorkerAdvertisesOnlyPipelining(t *testing.T) {
 
 			capabilities, ok := actual.kv.Get("capabilities")
 			assert.True(t, ok)
-			assert.Equal(t, "pipelining", capabilities)
+			assert.Equal(t, "pipelining", capabilities.Any())
 		})
 	}
 }

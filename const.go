@@ -123,40 +123,15 @@ const maxArgs = 255
 
 var kvPool = pool.New(NewKV)
 
-// The types of section 3.1.
-const (
-	// typeNull is an absent value.
-	typeNull byte = 0
-
-	// typeBoolean is a bool, whose value is in the flags.
-	typeBoolean byte = 1
-
-	// typeInt32 is an int32.
-	typeInt32 byte = 2
-
-	// typeUInt32 is a uint32.
-	typeUInt32 byte = 3
-
-	// typeInt64 is an int64.
-	typeInt64 byte = 4
-
-	// typeUInt64 is a uint64.
-	typeUInt64 byte = 5
-
-	// typeIPv4 is an IPv4 address.
-	typeIPv4 byte = 6
-
-	// typeIPv6 is an IPv6 address.
-	typeIPv6 byte = 7
-
-	// typeString is a string.
-	typeString byte = 8
-
-	// typeBinary is a []byte.
-	typeBinary byte = 9
-)
+// kindNames has the name of each Kind, by its ID.
+var kindNames = [...]string{"NULL", "BOOL", "INT32", "UINT32", "INT64", "UINT64", "IPV4", "IPV6", "STRING", "BINARY"}
 
 const (
+	// ipv4Len is the size of an IN_ADDR, and ipv6Len that of an IN_ADDR6 (section
+	// 3.1).
+	ipv4Len = 4
+	ipv6Len = 16
+
 	// typeMask is the half of the first byte that has the type. Section 3.1 writes
 	// it first, and it is the lower one on the wire.
 	typeMask byte = 0x0F

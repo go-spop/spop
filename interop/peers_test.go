@@ -22,6 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop"
+	"github.com/go-spop/spop/internal/frametest"
 	"github.com/go-spop/spop/spoptest"
 )
 
@@ -119,7 +120,7 @@ func TestPeers(t *testing.T) {
 					require.NoError(t, c.Hello())
 
 					messages := spop.NewMessages()
-					messages.Add("echo").Args.Add("v", have)
+					messages.Add("echo").Args.Add("v", frametest.Value(have))
 
 					actions, err := c.Send(7, 3, messages)
 
@@ -135,7 +136,7 @@ func TestPeers(t *testing.T) {
 					}
 
 					require.NoError(t, err)
-					assert.Equal(t, spop.Actions{spop.NewSetVar(spop.ScopeTransaction, "v", expected)}, actions)
+					assert.Equal(t, spop.Actions{spop.NewSetVar(spop.ScopeTransaction, "v", frametest.Value(expected))}, actions)
 				})
 			}
 

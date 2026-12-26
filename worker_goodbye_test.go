@@ -36,7 +36,7 @@ func TestWorkerWritesNothingAfterTheAgentDisconnect(t *testing.T) {
 		<-sent
 
 		require.ErrorIs(t, w.sendAck(notifyFrame(t), nil), errAfterDisconnect)
-		require.ErrorIs(t, w.sendAck(notifyFrame(t), Actions{NewSetVar(ScopeTransaction, "url", struct{}{})}), errAfterDisconnect)
+		require.ErrorIs(t, w.sendAck(notifyFrame(t), Actions{{Type: 0x7f, Scope: ScopeTransaction, Name: "url"}}), errAfterDisconnect)
 
 		assertNoFrame(t, client, reader)
 	})

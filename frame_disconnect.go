@@ -40,11 +40,11 @@ func (w *worker) sendAgentDisconnect(statusCode uint32, message string) error {
 // of this agent that HAProxy refused shows up.
 func (w *worker) logDisconnect(list *KV) {
 	code, _ := list.Get("status-code")
-	if code == statusCodeNormal {
+	if status, ok := code.Uint(); ok && status == uint64(statusCodeNormal) {
 		return
 	}
 
 	message, _ := list.Get("message")
 
-	w.logger.Warn("HAProxy closed the connection", "status", code, "message", message)
+	w.logger.Warn("HAProxy closed the connection", "status", code.Any(), "message", message.Any())
 }

@@ -153,7 +153,9 @@ func Example_serverRequestHeaders() {
 			continue
 		}
 
-		list, err := headers.Parse(a.Value.([]byte))
+		data, _ := a.Value.Binary()
+
+		list, err := headers.Parse(data)
 		if err != nil {
 			fmt.Println(err)
 

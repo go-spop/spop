@@ -43,7 +43,7 @@ func TestWorkerAcceptsInboundFrameWithinNegotiatedSize(t *testing.T) {
 	require.Equal(t, frame.TypeAgentDisconnect, actual.frameType)
 
 	code, _ := actual.kv.Get("status-code")
-	assert.Equal(t, uint32(0), code)
+	assert.Equal(t, uint32(0), code.Any())
 }
 
 func TestWorkerWritesAckWithinNegotiatedSize(t *testing.T) {

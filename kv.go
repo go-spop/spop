@@ -26,7 +26,7 @@ func releaseKV(kv *KV) {
 // kvEntry is a KV-NAME and its KV-VALUE.
 type kvEntry struct {
 	name  string
-	value any
+	value Value
 }
 
 // KV is a KV-LIST, in the order of the frame.
@@ -45,8 +45,8 @@ func NewKV() *KV {
 
 // All returns an iterator over the names and values of the items, in the order of the
 // frame.
-func (kv *KV) All() iter.Seq2[string, any] {
-	return func(yield func(string, any) bool) {
+func (kv *KV) All() iter.Seq2[string, Value] {
+	return func(yield func(string, Value) bool) {
 		for i := range kv.m {
 			if !yield(kv.m[i].name, kv.m[i].value) {
 				return
@@ -65,26 +65,29 @@ func (kv *KV) Reset() {
 	kv.m = make([]kvEntry, 0)
 }
 
-// Add appends an item.
-func (kv *KV) Add(key string, value any) {
-	kv.m = append(kv.m, kvEntry{key, value})
+// Add appends an item. The zero Value is one without a value, which is NULL.
+func (kv *KV) Add[T Encodable](key string, value T) {
+	kv.m = append(kv.m, kvEntry{key, ValueOf(value)})
 }
 
 // Get returns the value of the first item called key, and whether there is one.
-// The value of an item that HAProxy had nothing to put in is nil.
-func (kv *KV) Get(key string) (any, bool) {
+// The value of an item that HAProxy had nothing to put in is NULL.
+func (kv *KV) Get(key string) (Value, bool) {
 	for i := range kv.m {
 		if kv.m[i].name == key {
 			return kv.m[i].value, true
 		}
 	}
 
-	return nil, false
+	return Value{}, false
 }
 
 // GetAs returns the value of the first item called key, if it is a T. The error is
 // ErrNotFound if there is no such item, and ErrType if its value is something else,
 // which includes one that HAProxy had nothing to put in.
+//
+// An integer is a T if T can hold it, whichever of the four types HAProxy sent it as:
+// GetAs[int64] takes an INT32, and GetAs[uint32] refuses a negative INT64.
 //
 //	path, err := m.Args.GetAs[string]("path")
 func (kv *KV) GetAs[T Decoded](key string) (T, error) {
@@ -95,9 +98,9 @@ func (kv *KV) GetAs[T Decoded](key string) (T, error) {
 		return zero, fmt.Errorf("%w: %q", ErrNotFound, key)
 	}
 
-	value, ok := item.(T)
+	value, ok := valueAs[T](item)
 	if !ok {
-		return zero, fmt.Errorf("%w: %q is %T, not %T", ErrType, key, item, zero)
+		return zero, fmt.Errorf("%w: %q is %s, not %T", ErrType, key, describe(item), zero)
 	}
 
 	return value, nil
@@ -106,18 +109,12 @@ func (kv *KV) GetAs[T Decoded](key string) (T, error) {
 // AppendBinary appends the encoded list to dst. It implements
 // [encoding.BinaryAppender].
 func (kv *KV) AppendBinary(dst []byte) ([]byte, error) {
-	var (
-		length [varint.MaxLen]byte
-		err    error
-	)
+	var length [varint.MaxLen]byte
 
 	for _, item := range kv.m {
 		dst = append(dst, length[:varint.PutUvarint(length[:], uint64(len(item.name)))]...)
 		dst = append(dst, item.name...)
-
-		if dst, _, err = encodeTypedData(item.value, dst); err != nil {
-			return nil, err
-		}
+		dst = appendTypedData(dst, item.value)
 	}
 
 	return dst, nil
@@ -128,7 +125,7 @@ func (kv *KV) AppendBinary(dst []byte) ([]byte, error) {
 func (kv *KV) UnmarshalBinary(buf []byte) error {
 	var (
 		key    string
-		value  any
+		value  Value
 		n      int
 		err    error
 		keyLen uint64
@@ -166,7 +163,7 @@ func (kv *KV) UnmarshalBinary(buf []byte) error {
 func (kv *KV) unmarshalNB(buf []byte, count int) (int, error) {
 	var (
 		key    string
-		value  any
+		value  Value
 		n      int
 		err    error
 		keyLen uint64

@@ -45,16 +45,16 @@ type Action struct {
 	Type  ActionType
 	Scope Scope
 	Name  string
-	Value any
+	Value Value
 }
 
 // NewSetVar returns the action that sets the variable name to value.
-func NewSetVar(scope Scope, name string, value any) Action {
+func NewSetVar[T Encodable](scope Scope, name string, value T) Action {
 	return Action{
 		Type:  ActionSetVar,
 		Scope: scope,
 		Name:  name,
-		Value: value,
+		Value: ValueOf(value),
 	}
 }
 
