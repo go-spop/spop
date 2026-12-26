@@ -80,6 +80,12 @@ func (w *writer) isStopped() bool {
 	}
 }
 
+// isFinished reports whether finish was called, after which an ACK may not be written
+// anymore. It is true before the last frame is written.
+func (w *writer) isFinished() bool {
+	return w.finished.Load()
+}
+
 // send has the frame written after those that wait. The writer owns it from here.
 // The error is errAfterDisconnect if nothing is written anymore.
 func (w *writer) send(frame []byte) error {
