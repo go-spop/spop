@@ -86,7 +86,8 @@ func TestWorkerKeepsMessagesWhenTheNextFrameIsRead(t *testing.T) {
 	readAgentFrame(t, reader)
 
 	for i, data := range []string{"first", "other"} {
-		messages := NewMessages()
+		var messages Messages
+
 		messages.Add("check").Args.Add("data", []byte(data))
 
 		notify := frame.NewFrame()

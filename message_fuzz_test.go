@@ -20,8 +20,7 @@ func FuzzMessagesDecode(f *testing.F) {
 	f.Add([]byte{0x01, 'm', 0xFF})
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		have := NewMessages()
-		defer have.Reset()
+		var have Messages
 
 		if have.UnmarshalBinary(data) != nil {
 			return
@@ -30,11 +29,10 @@ func FuzzMessagesDecode(f *testing.F) {
 		encoded, err := have.AppendBinary(nil)
 		require.NoError(t, err)
 
-		again := NewMessages()
-		defer again.Reset()
+		var again Messages
 
 		require.NoError(t, again.UnmarshalBinary(encoded))
-		require.Equal(t, have.Len(), again.Len())
+		require.Equal(t, len(have), len(again))
 
 		actual, err := again.AppendBinary(nil)
 		require.NoError(t, err)

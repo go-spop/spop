@@ -221,7 +221,7 @@ func (c *Client) read(limit uint32) (*frame.Frame, *spop.KV, error) {
 // Notify sends a NOTIFY frame without messages and waits for it to be acknowledged.
 // It doesn't look at the actions, so it can't tell whether the request failed.
 func (c *Client) Notify() error {
-	_, err := c.Send(1, 1, spop.NewMessages())
+	_, err := c.Send(1, 1, nil)
 
 	return err
 }
@@ -233,11 +233,7 @@ func (c *Client) Notify() error {
 //
 // An agent can answer a request that failed with an ACK as well, as package spop does.
 // That is no error here: look for the variable for errors in the actions.
-func (c *Client) Send(streamID, frameID uint64, messages *spop.Messages) (spop.Actions, error) {
-	if messages == nil {
-		messages = spop.NewMessages()
-	}
-
+func (c *Client) Send(streamID, frameID uint64, messages spop.Messages) (spop.Actions, error) {
 	if err := c.send(frame.TypeNotify, streamID, frameID, messages); err != nil {
 		return nil, err
 	}

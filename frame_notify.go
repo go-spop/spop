@@ -13,9 +13,8 @@ import (
 	"github.com/go-spop/spop/internal/frame"
 )
 
-// processNotify answers the NOTIFY of that stream and frame, and releases its
-// messages.
-func (w *worker) processNotify(streamID, frameID uint64, messages *Messages) {
+// processNotify answers the NOTIFY of that stream and frame.
+func (w *worker) processNotify(streamID, frameID uint64, messages Messages) {
 	defer w.inflight.Done()
 
 	defer func() {
@@ -29,16 +28,13 @@ func (w *worker) processNotify(streamID, frameID uint64, messages *Messages) {
 	// ACK was still going out, which is not what "in flight" means.
 	defer w.releaseSlot()
 
-	defer messages.Reset()
-
-	req := acquireRequest()
-	defer releaseRequest(req)
-
-	req.StreamID = streamID
-	req.FrameID = frameID
-	req.EngineID = w.engineID
-	req.MaxFrameSize = w.frameLimit()
-	req.Messages = messages
+	req := &Request{
+		EngineID:     w.engineID,
+		StreamID:     streamID,
+		FrameID:      frameID,
+		MaxFrameSize: w.frameLimit(),
+		Messages:     messages,
+	}
 
 	// Not those of req, which a handler can write to.
 	if err := w.answer(notify{streamID, frameID}, req); err != nil {

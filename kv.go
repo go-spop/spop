@@ -12,35 +12,20 @@ import (
 	"github.com/go-spop/spop/internal/varint"
 )
 
-// acquireKV returns an empty list from the pool.
-func acquireKV() *KV {
-	return kvPool.Get()
-}
-
-// releaseKV returns kv to the pool. It must not be used afterwards.
-func releaseKV(kv *KV) {
-	kv.Reset()
-	kvPool.Put(kv)
-}
-
 // kvEntry is a KV-NAME and its KV-VALUE.
 type kvEntry struct {
 	name  string
 	value Value
 }
 
-// KV is a KV-LIST, in the order of the frame.
+// KV is a KV-LIST, in the order of the frame. The zero KV is an empty list.
 type KV struct {
 	m []kvEntry
 }
 
 // NewKV returns an empty list.
 func NewKV() *KV {
-	kv := &KV{
-		m: make([]kvEntry, 0),
-	}
-
-	return kv
+	return &KV{}
 }
 
 // All returns an iterator over the names and values of the items, in the order of the
@@ -62,7 +47,7 @@ func (kv *KV) Len() int {
 
 // Reset removes all items.
 func (kv *KV) Reset() {
-	kv.m = make([]kvEntry, 0)
+	kv.m = nil
 }
 
 // Add appends an item. The zero Value is one without a value, which is NULL.

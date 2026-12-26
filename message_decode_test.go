@@ -18,12 +18,12 @@ func TestDecode(t *testing.T) {
 		0x02, 'U', 'I', 0x01, 0x03, 'F', 'e', 'e', 0x02, 0x0A,
 	}
 
-	actual := NewMessages()
+	var actual Messages
 
 	require.NoError(t, actual.UnmarshalBinary(have))
-	require.Equal(t, 2, actual.Len())
+	require.Equal(t, 2, len(actual))
 
-	m := (*actual)[0]
+	m := actual[0]
 	assert.Equal(t, "Foo", m.Name)
 
 	v, ok := m.Args.Get("Bar")
@@ -34,7 +34,7 @@ func TestDecode(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, "Baz", v.Any())
 
-	m = (*actual)[1]
+	m = actual[1]
 	assert.Equal(t, "UI", m.Name)
 
 	v, ok = m.Args.Get("Fee")
