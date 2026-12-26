@@ -94,10 +94,8 @@ func (kv *KV) GetAs[T Decoded](key string) (T, error) {
 // AppendBinary appends the encoded list to dst. It implements
 // [encoding.BinaryAppender].
 func (kv *KV) AppendBinary(dst []byte) ([]byte, error) {
-	var length [varint.MaxLen]byte
-
 	for _, item := range kv.m {
-		dst = append(dst, length[:varint.PutUvarint(length[:], uint64(len(item.name)))]...)
+		dst = varint.AppendUvarint(dst, uint64(len(item.name)))
 		dst = append(dst, item.name...)
 		dst = appendTypedData(dst, item.value)
 	}

@@ -113,28 +113,29 @@ type notify struct {
 	frameID  uint64
 }
 
-// encodeAck returns the ACK for id with actions, or an error if they have a value
-// that SPOP has no type for, or are larger than what the connection agreed on.
-func (w *worker) encodeAck(id notify, actions Actions) ([]byte, error) {
-	ack := frame.NewFrame()
-	ack.Type = frame.TypeAgentAck
-	ack.StreamID = id.streamID
-	ack.FrameID = id.frameID
+// appendAck appends the ACK for id with actions to buf, or returns an error if one
+// has a type that SPOP doesn't have, or if they are larger than what the connection
+// agreed on. That is checked after each action, so that an answer which is far too
+// large is not encoded in full first.
+func (w *worker) appendAck(buf []byte, id notify, actions Actions) ([]byte, error) {
+	start := len(buf)
+	limit := w.frameLimit()
+
+	buf = frame.AppendHeader(buf, frame.TypeAgentAck, id.streamID, id.frameID)
 
 	var err error
 
-	if ack.Payload, err = actions.AppendBinary(nil); err != nil {
-		return nil, err
+	for i := range actions {
+		if buf, err = actions[i].AppendBinary(buf); err != nil {
+			return nil, err
+		}
+
+		if length := frame.Length(buf[start:]); length > limit {
+			return nil, fmt.Errorf("%w: %d of the %d actions have %d bytes, which exceeds the %d byte maximum", frame.ErrFrameTooBig, i+1, len(actions), length, limit)
+		}
 	}
 
-	buf, err := ack.AppendBinary(nil)
-	if err != nil {
-		return nil, err
-	}
-
-	if ack.Len > w.frameLimit() {
-		return nil, fmt.Errorf("%w: %d exceeds the %d byte maximum", frame.ErrFrameTooBig, ack.Len, w.frameLimit())
-	}
+	frame.SetLength(buf[start:])
 
 	return buf, nil
 }
@@ -161,10 +162,14 @@ func (w *worker) sendAck(id notify, actions Actions) error {
 		return errAfterDisconnect
 	}
 
-	ack, err := w.encodeAck(id, actions)
+	ack, err := w.appendAck(w.ack[:0], id, actions)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errUnsendable, err)
 	}
+
+	// Kept for the next one, which the lock makes safe: the write is over when
+	// WriteFrame returns.
+	w.ack = ack
 
 	return w.conn.WriteFrame(ack)
 }
