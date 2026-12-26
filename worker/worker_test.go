@@ -10,6 +10,7 @@ import (
 	"net"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -22,29 +23,31 @@ import (
 )
 
 func TestWorker(t *testing.T) {
-	clientConn, server := net.Pipe()
-	spoe := client.NewClient(clientConn)
-	m := MockedHandler{
-		handleFunc: func(context.Context, *request.Request) {},
-		finishFunc: func() {},
-	}
+	synctest.Test(t, func(t *testing.T) {
+		clientConn, server := net.Pipe()
+		spoe := client.NewClient(clientConn)
+		m := MockedHandler{
+			handleFunc: func(context.Context, *request.Request) {},
+			finishFunc: func() {},
+		}
 
-	go func() {
-		Handle(transport.NewConn(server), Config{
-			Handler: m.Handle,
-			Logger:  logger.NewNop(),
-		})
-		m.Finish()
-	}()
+		go func() {
+			Handle(transport.NewConn(server), Config{
+				Handler: m.Handle,
+				Logger:  logger.NewNop(),
+			})
+			m.Finish()
+		}()
 
-	require.NoError(t, spoe.Init())
+		require.NoError(t, spoe.Init())
 
-	require.NoError(t, spoe.Notify())
+		require.NoError(t, spoe.Notify())
 
-	require.NoError(t, spoe.Stop())
+		require.NoError(t, spoe.Stop())
 
-	<-time.After(time.Millisecond * 100)
-	clientConn.Close()
+		<-time.After(time.Millisecond * 100)
+		clientConn.Close()
+	})
 }
 
 func TestWorkerConcurrent(t *testing.T) {

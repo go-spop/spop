@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -21,25 +22,27 @@ import (
 )
 
 func TestAgentServeBacksOffOnATemporaryAcceptError(t *testing.T) {
-	l := &fakeListener{accept: func(int64) (net.Conn, error) { return nil, transientAcceptError() }}
+	synctest.Test(t, func(t *testing.T) {
+		l := &fakeListener{accept: func(int64) (net.Conn, error) { return nil, transientAcceptError() }}
 
-	a := New(noopHandler, logger.NewNop())
+		a := New(noopHandler, logger.NewNop())
 
-	served := make(chan error, 1)
-	go func() { served <- a.Serve(l) }()
+		served := make(chan error, 1)
+		go func() { served <- a.Serve(l) }()
 
-	time.Sleep(250 * time.Millisecond)
+		time.Sleep(250 * time.Millisecond)
 
-	require.NoError(t, a.Shutdown(context.Background()))
+		require.NoError(t, a.Shutdown(context.Background()))
 
-	select {
-	case err := <-served:
-		require.Error(t, err)
-	case <-time.After(5 * time.Second):
-		require.FailNow(t, "Serve never returned")
-	}
+		select {
+		case err := <-served:
+			require.Error(t, err)
+		case <-time.After(5 * time.Second):
+			require.FailNow(t, "Serve never returned")
+		}
 
-	assert.LessOrEqual(t, l.calls.Load(), int64(100), "the accept loop is not backing off")
+		assert.Equal(t, int64(6), l.calls.Load(), "the accept loop is not backing off")
+	})
 }
 
 func TestAgentServeKeepsAcceptingBetweenTemporaryErrors(t *testing.T) {
@@ -135,26 +138,28 @@ func TestAgentServeReturnsAPermanentAcceptError(t *testing.T) {
 }
 
 func TestAgentShutdownInterruptsAnAcceptBackoff(t *testing.T) {
-	l := &fakeListener{accept: func(int64) (net.Conn, error) { return nil, transientAcceptError() }}
+	synctest.Test(t, func(t *testing.T) {
+		l := &fakeListener{accept: func(int64) (net.Conn, error) { return nil, transientAcceptError() }}
 
-	a := New(noopHandler, logger.NewNop())
+		a := New(noopHandler, logger.NewNop())
 
-	served := make(chan error, 1)
-	go func() { served <- a.Serve(l) }()
+		served := make(chan error, 1)
+		go func() { served <- a.Serve(l) }()
 
-	time.Sleep(300 * time.Millisecond)
+		time.Sleep(300 * time.Millisecond)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
 
-	require.NoError(t, a.Shutdown(ctx))
+		require.NoError(t, a.Shutdown(ctx))
 
-	select {
-	case err := <-served:
-		require.ErrorIs(t, err, ErrShutdown)
-	case <-time.After(5 * time.Second):
-		require.FailNow(t, "Serve did not return; the backoff outlasted the drain")
-	}
+		select {
+		case err := <-served:
+			require.ErrorIs(t, err, ErrShutdown)
+		case <-time.After(5 * time.Second):
+			require.FailNow(t, "Serve did not return; the backoff outlasted the drain")
+		}
+	})
 }
 
 func transientAcceptError() error {
