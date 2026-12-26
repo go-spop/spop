@@ -66,18 +66,39 @@ return a.Serve(listener)
 ## Authentication
 
 [examples/auth](examples/auth) is a complete service with its configuration for HAProxy, and the
-[instructions](docs/interop/README.md#try-it-by-hand) to try it. The package `headers` reads and writes the lists of
-headers that HAProxy sends as an argument, and that its rules take from a variable:
+[instructions](docs/interop/README.md#try-it-by-hand) to try it. The package documentation has an example for each
+direction, with a configuration to go with it:
 
-| Direction                             | In HAProxy                            | Needs HAProxy |
-| ------------------------------------- | ------------------------------------- | ------------- |
-| Headers that the client sent          | `headers=req.hdrs_bin`                | 2.8           |
-| Headers of the response to the client | `http-after-response add-headers-bin` | 3.4           |
-| Headers of the request to the backend | `http-request set-headers-bin`        | 3.4           |
+| Direction                             | Example                                                                                                         | In HAProxy                            | Needs HAProxy |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------- |
+| Headers that the client sent          | [ClientRequestHeaders](https://pkg.go.dev/github.com/go-spop/spop/agent#example-package-ClientRequestHeaders)   | `headers=req.hdrs_bin`                | 2.8           |
+| Headers of the response to the client | [ClientResponseHeaders](https://pkg.go.dev/github.com/go-spop/spop/agent#example-package-ClientResponseHeaders) | `http-after-response add-headers-bin` | 3.4           |
+| Headers of the request to the backend | [ServerRequestHeaders](https://pkg.go.dev/github.com/go-spop/spop/agent#example-package-ServerRequestHeaders)   | `http-request set-headers-bin`        | 3.4           |
 
 > [!WARNING]
 > HAProxy lets requests through when an agent is down, slow, or fails, unless its configuration denies what the agent
 > hasn't allowed. [Read this first](docs/interop/haproxy.md#before-you-start).
+
+### Requests That Can Be Read in Two Ways
+
+If the agent and the backend don't read a request in the same way, a client can have one checked and another one served.
+The configurations of the examples don't let these through, and tests with HAProxy make sure of it:
+
+| Request                                                                     | Result                         | By      |
+| --------------------------------------------------------------------------- | ------------------------------ | ------- |
+| `Host` that is missing, unknown or has another port                         | 400 or 421                     | Rule    |
+| `Host` of another site than the TLS connection is for                       | 421                            | Rule    |
+| Two that differ, a user, a list, or a path in `Host`                        | 400                            | HAProxy |
+| HTTP/1 target with another host than `Host`                                 | 400                            | HAProxy |
+| `:authority` that differs from `Host`                                       | `:authority` is used for both  | HAProxy |
+| `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `X-Original-URL` from the client | Removed, some set by HAProxy   | Rule    |
+| `Remote-*` from the client                                                  | Removed, then set by the agent | Rule    |
+| `Remote_User`, which some backends read as `Remote-User`                    | 400                            | Rule    |
+| `Connection: Remote-User`, which makes some backends remove it              | 400                            | Rule    |
+| `/../`, `//`, `\` and their encoded forms in the path                       | 400                            | Rule    |
+
+They ask the agent with `send-spoe-group`, after these rules. A message with `event on-frontend-http-request` would be
+sent before them.
 
 ## Feature Support
 
@@ -90,7 +111,7 @@ Legend: ✅ supported, ❌ not supported.
 | [Section 3.2.1: Pipelining](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L736)         |   ✅   | `agent.WithMaxInFlight` limits the requests at once on a connection              |
 | [Section 3.2.4: Handshake](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L860)          |   ✅   | SPOP 2.0, with `max-frame-size` and health checks                                |
 | [Section 3.2.8: Disconnects](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L956)        |   ✅   | In both directions, with the reason in the log                                   |
-| [Section 3.3: Events and messages](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1002) |   ✅   |                                                                                  |
+| [Section 3.3: Events and messages](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1002) |   ✅   | Also with `send-spoe-group`                                                      |
 | [Section 3.4: Actions](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1053)             |   ✅   | `SetVar` and `UnsetVar` in all scopes                                            |
 | [Section 3.5: Errors](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1102)              |   ✅   |                                                                                  |
 | Headers of the client and the backend                                                                 |   ✅   | Package `headers`. To set those that HAProxy has no rule for needs HAProxy 3.4   |
