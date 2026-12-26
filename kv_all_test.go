@@ -34,13 +34,13 @@ func TestKVAll(t *testing.T) {
 			kv := NewKV()
 
 			for _, item := range tc.have {
-				kv.Add(item.name, item.value)
+				kv.Add(item.name, value(item.value))
 			}
 
 			var actual []pair
 
 			for name, value := range kv.All() {
-				actual = append(actual, pair{name, value})
+				actual = append(actual, pair{name, value.Any()})
 
 				if len(actual) == tc.limit {
 					break

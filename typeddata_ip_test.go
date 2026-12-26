@@ -21,23 +21,23 @@ func TestEncodeAddr(t *testing.T) {
 		{
 			"ShouldEncodeIPv4",
 			netip.MustParseAddr("192.0.2.1"),
-			[]byte{typeIPv4, 192, 0, 2, 1},
+			[]byte{byte(KindIPv4), 192, 0, 2, 1},
 		},
 		{
 			"ShouldEncodeIPv4Broadcast",
 			netip.MustParseAddr("255.255.255.255"),
-			[]byte{typeIPv4, 255, 255, 255, 255},
+			[]byte{byte(KindIPv4), 255, 255, 255, 255},
 		},
 		{
 			"ShouldEncodeIPv4Unspecified",
 			netip.IPv4Unspecified(),
-			[]byte{typeIPv4, 0, 0, 0, 0},
+			[]byte{byte(KindIPv4), 0, 0, 0, 0},
 		},
 		{
 			"ShouldEncodeIPv6",
 			netip.MustParseAddr("2001:db8::1"),
 			[]byte{
-				typeIPv6,
+				byte(KindIPv6),
 				0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0,
 				0, 0, 0, 0, 0, 0, 0, 0x01,
 			},
@@ -46,7 +46,7 @@ func TestEncodeAddr(t *testing.T) {
 			"ShouldEncodeIPv6Loopback",
 			netip.IPv6Loopback(),
 			[]byte{
-				typeIPv6,
+				byte(KindIPv6),
 				0, 0, 0, 0, 0, 0, 0, 0,
 				0, 0, 0, 0, 0, 0, 0, 0x01,
 			},
@@ -55,7 +55,7 @@ func TestEncodeAddr(t *testing.T) {
 			"ShouldEncodeIPv4MappedAsIPv6",
 			netip.MustParseAddr("::ffff:192.0.2.1"),
 			[]byte{
-				typeIPv6,
+				byte(KindIPv6),
 				0, 0, 0, 0, 0, 0, 0, 0,
 				0, 0, 0xff, 0xff, 192, 0, 2, 1,
 			},
@@ -64,7 +64,7 @@ func TestEncodeAddr(t *testing.T) {
 			"ShouldEncodeIPv6WithoutZone",
 			netip.MustParseAddr("fe80::1%eth0"),
 			[]byte{
-				typeIPv6,
+				byte(KindIPv6),
 				0xfe, 0x80, 0, 0, 0, 0, 0, 0,
 				0, 0, 0, 0, 0, 0, 0, 0x01,
 			},
@@ -73,10 +73,7 @@ func TestEncodeAddr(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actual, n, err := encodeTypedData(tc.have, make([]byte, 0))
-			require.NoError(t, err)
-			assert.Equal(t, tc.expected, actual)
-			assert.Equal(t, len(tc.expected), n)
+			assert.Equal(t, tc.expected, appendTypedData(nil, ValueOf(tc.have)))
 		})
 	}
 }
@@ -95,30 +92,31 @@ func TestEncodeAddrRoundTrip(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			buf, _, err := encodeTypedData(tc.have, make([]byte, 0))
-			require.NoError(t, err)
+			buf := appendTypedData(nil, ValueOf(tc.have))
 
 			actual, n, err := decodeTypedData(buf)
 			require.NoError(t, err)
 			assert.Equal(t, len(buf), n)
-			assert.Equal(t, tc.expected, actual)
+			assert.Equal(t, ValueOf(tc.expected), actual)
 		})
 	}
 }
 
-func TestEncodeAddrRefusesZero(t *testing.T) {
+func TestEncodeAddrZero(t *testing.T) {
 	testCases := []struct {
 		name     string
 		have     netip.Addr
-		expected error
+		expected []byte
 	}{
-		{"ShouldRefuseZeroAddr", netip.Addr{}, ErrInvalidAddr},
+		{"ShouldEncodeZeroAddrAsNull", netip.Addr{}, []byte{byte(KindNull)}},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, _, err := encodeTypedData(tc.have, make([]byte, 0))
-			assert.ErrorIs(t, err, tc.expected)
+			actual := ValueOf(tc.have)
+
+			assert.True(t, actual.IsNull())
+			assert.Equal(t, tc.expected, appendTypedData(nil, actual))
 		})
 	}
 }
@@ -129,9 +127,9 @@ func TestDecodeAddrTruncated(t *testing.T) {
 		have     []byte
 		expected error
 	}{
-		{"ShouldRefuseIPv4WithoutBytes", []byte{typeIPv4}, ErrDecodingBufferTooSmall},
-		{"ShouldRefuseIPv4WithThreeBytes", []byte{typeIPv4, 192, 0, 2}, ErrDecodingBufferTooSmall},
-		{"ShouldRefuseIPv6WithFifteenBytes", append([]byte{typeIPv6}, make([]byte, 15)...), ErrDecodingBufferTooSmall},
+		{"ShouldRefuseIPv4WithoutBytes", []byte{byte(KindIPv4)}, ErrDecodingBufferTooSmall},
+		{"ShouldRefuseIPv4WithThreeBytes", []byte{byte(KindIPv4), 192, 0, 2}, ErrDecodingBufferTooSmall},
+		{"ShouldRefuseIPv6WithFifteenBytes", append([]byte{byte(KindIPv6)}, make([]byte, 15)...), ErrDecodingBufferTooSmall},
 	}
 
 	for _, tc := range testCases {

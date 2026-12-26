@@ -23,13 +23,12 @@ func TestDecodeDoesNotAliasItsInputBuffer(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			buf, _, err := encodeTypedData(tc.have, make([]byte, 0))
-			require.NoError(t, err)
+			buf := appendTypedData(nil, value(tc.have))
 
 			decoded, _, err := decodeTypedData(buf)
 			require.NoError(t, err)
 
-			actual := decodedBytes(t, decoded)
+			actual := decodedBytes(t, decoded.Any())
 			expected := bytes.Clone(actual)
 
 			for i := range buf {
@@ -53,13 +52,12 @@ func TestDecodeReturnsTheSameBytesItWasGiven(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			buf, _, err := encodeTypedData(tc.have, make([]byte, 0))
-			require.NoError(t, err)
+			buf := appendTypedData(nil, value(tc.have))
 
 			decoded, _, err := decodeTypedData(buf)
 			require.NoError(t, err)
 
-			actual := decodedBytes(t, decoded)
+			actual := decodedBytes(t, decoded.Any())
 			assert.Equal(t, tc.expected, actual)
 			assert.NotNil(t, actual)
 		})

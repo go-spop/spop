@@ -121,7 +121,7 @@ Legend: ✅ supported, ❌ not supported.
 
 | Feature                                                                                               | Status | Notes                                                                            |
 | ----------------------------------------------------------------------------------------------------- | :----: | -------------------------------------------------------------------------------- |
-| [Section 3.1: Data types](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L635)           |   ✅   | All types. `any` in Go, with `netip.Addr` for addresses                          |
+| [Section 3.1: Data types](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L635)           |   ✅   | All types, as a `spop.Value`, with `netip.Addr` for addresses                    |
 | [Section 3.2: Frames](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L673)               |   ✅   | Up to the agreed `max-frame-size`. Frames without FIN are refused with status 10 |
 | [Section 3.2.1: Pipelining](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L736)         |   ✅   | `spop.WithMaxInFlight` limits the requests at once on a connection              |
 | [Section 3.2.4: Handshake](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L860)          |   ✅   | SPOP 2.0, with `max-frame-size` and health checks                                |

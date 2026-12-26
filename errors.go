@@ -23,7 +23,7 @@ var ErrShutdown = errors.New("agent: shutdown")
 // told the connection is over, and this is the agent honouring that.
 var errAfterDisconnect = errors.New("frame not sent: the AGENT-DISCONNECT has already gone out")
 
-// errUnsendable reports an answer that has a value SPOP has no type for, or that is
+// errUnsendable reports an answer that has an action SPOP has no type for, or that is
 // larger than what the connection agreed on. Nothing was sent, so there can be another.
 var errUnsendable = errors.New("the answer can't be sent")
 
@@ -49,7 +49,3 @@ var ErrDecodingBufferTooSmall = errors.New("decoding buffer too small")
 
 // ErrTruncatedVarint reports a varint whose continuation bytes are missing..
 var ErrTruncatedVarint = errors.New("truncated varint")
-
-// ErrInvalidAddr reports the zero [netip.Addr], which is neither of the two addresses
-// that section 3.1 has a type for.
-var ErrInvalidAddr = errors.New("the address is neither IPv4 nor IPv6")
