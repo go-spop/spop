@@ -11,6 +11,7 @@ import (
 	"io"
 	"math"
 	"net"
+	"net/netip"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -29,7 +30,7 @@ func TestPeers(t *testing.T) {
 		"null": nil, "true": true, "false": false,
 		"int32": int32(math.MaxInt32), "int32 negative": int32(-1), "uint32": uint32(math.MaxUint32),
 		"int64": int64(math.MaxInt64), "int64 negative": int64(math.MinInt64), "uint64": uint64(math.MaxUint64),
-		"ipv4": net.IPv4(192, 0, 2, 1).To4(), "ipv6": net.ParseIP("2001:db8::1"),
+		"ipv4": netip.MustParseAddr("192.0.2.1"), "ipv6": netip.MustParseAddr("2001:db8::1"),
 		"string": "é", "empty": "", "binary": []byte{0, 1}, "long": strings.Repeat("a", 5000),
 	}
 
