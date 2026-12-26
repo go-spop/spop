@@ -21,12 +21,12 @@ func TestClientSend(t *testing.T) {
 	testCases := []struct {
 		name     string
 		have     any
-		expected spop.Actions
+		expected []spop.Action
 	}{
 		{
 			"ShouldReturnActions",
 			"john",
-			spop.Actions{
+			[]spop.Action{
 				spop.NewSetVar(spop.ScopeTransaction, "user", "john"),
 				spop.NewUnsetVar(spop.ScopeSession, "old"),
 			},
@@ -44,7 +44,7 @@ func TestClientSend(t *testing.T) {
 				cookie, _ := m.Args.Get("cookie")
 				assert.Equal(t, "session=1", cookie.Any())
 
-				req.Actions = append(req.Actions, spop.NewSetVar(spop.ScopeTransaction, "user", frametest.Value(tc.have)))
+				req.Actions.SetVar(spop.ScopeTransaction, "user", frametest.Value(tc.have))
 				req.Actions.UnsetVar(spop.ScopeSession, "old")
 
 				return nil
@@ -82,7 +82,7 @@ func TestClientSendTakesNilForNoMessages(t *testing.T) {
 	actual, err := c.Send(1, 1, nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, spop.Actions{spop.NewSetVar(spop.ScopeTransaction, "seen", true)}, actual)
+	assert.Equal(t, []spop.Action{spop.NewSetVar(spop.ScopeTransaction, "seen", true)}, actual)
 	require.NoError(t, c.Disconnect())
 }
 

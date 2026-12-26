@@ -75,7 +75,7 @@ func TestClientMaxFrameSize(t *testing.T) {
 				ack.StreamID, ack.FrameID = 1, 1
 
 				if tc.ack > 0 {
-					frametest.SetActions(ack, spop.Actions{spop.NewSetVar(spop.ScopeTransaction, "v", strings.Repeat("a", tc.ack))})
+					frametest.SetActions(ack, spop.NewSetVar(spop.ScopeTransaction, "v", strings.Repeat("a", tc.ack)))
 				}
 
 				_, _ = ack.Encode(server)

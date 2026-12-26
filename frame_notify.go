@@ -6,11 +6,11 @@
 package spop
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"runtime/debug"
-	"slices"
 
 	"github.com/go-spop/spop/internal/frame"
 )
@@ -36,15 +36,14 @@ func (w *worker) processNotify(streamID, frameID uint64, messages Messages) {
 	defer w.releaseSlot()
 
 	req := &Request{
-		EngineID:     w.engineID,
-		StreamID:     streamID,
-		FrameID:      frameID,
-		MaxFrameSize: w.frameLimit(),
-		Messages:     messages,
+		EngineID: w.engineID,
+		StreamID: streamID,
+		FrameID:  frameID,
+		Messages: messages,
+		Actions:  newActions(w.out.buffer(), notify{streamID, frameID}, w.frameLimit()),
 	}
 
-	// Not those of req, which a handler can write to.
-	if err := w.answer(notify{streamID, frameID}, req); err != nil {
+	if err := w.answer(req); err != nil {
 		// Not a failure: the connection said goodbye while this handler was
 		// working, and holding the ACK back is what that goodbye promised. The
 		// teardown that sent it is already under way.
@@ -63,15 +62,15 @@ func (w *worker) processNotify(streamID, frameID uint64, messages Messages) {
 	}
 }
 
-// answer calls the handler, and sends its actions. If it fails, or if they can't be
-// sent, they are dropped. SPOP can't refuse a single NOTIFY, to disconnect would fail all
-// others that wait for an answer on this connection, and HAProxy takes an ACK without
-// actions for a success. So the answer is then the variable for errors, with what the
-// error handler adds if that can be sent too.
+// answer calls the handler, and sends its actions. If it fails, or if one of them
+// could not be added, they are dropped. SPOP can't refuse a single NOTIFY, to disconnect
+// would fail all others that wait for an answer on this connection, and HAProxy takes
+// an ACK without actions for a success. So the answer is then the variable for errors,
+// with what the error handler adds if that fits too.
 //
 // A handler that panics has failed like one that returns an error. The process goes
 // on, and so do the other requests of this connection.
-func (w *worker) answer(id notify, req *Request) error {
+func (w *worker) answer(req *Request) error {
 	ctx := w.ctx
 
 	if w.timeouts.Handler > 0 {
@@ -81,39 +80,44 @@ func (w *worker) answer(id notify, req *Request) error {
 		defer cancel()
 	}
 
-	err := w.handle(ctx, req)
+	actions := &req.Actions
+
+	err := cmp.Or(w.handle(ctx, req), actions.Err())
 	if err == nil {
-		if err = w.sendAck(id, req.Actions); !errors.Is(err, errUnsendable) {
-			return err
-		}
+		return w.out.send(actions.ack())
 	}
 
 	w.logFailed(ctx, "request failed", req, err)
-	req.Actions.Reset()
 
-	failed := Actions{NewSetVar(ScopeTransaction, w.errorVariable, errorCode(err))}
+	actions.Reset()
+	actions.SetVar(ScopeTransaction, w.errorVariable, errorCode(err))
 
-	if w.errorHandler != nil {
-		if err = w.handleError(ctx, req, err); err != nil {
-			w.logFailed(ctx, "error handler failed", req, err)
-
-			return w.sendAck(id, failed)
-		}
-
-		// The variable goes first, so that the handler can give it another value, but
-		// not unset it.
-		req.Actions = slices.DeleteFunc(req.Actions, func(a Action) bool {
-			return a.Scope == ScopeTransaction && a.Name == w.errorVariable && (a.Type == ActionUnsetVar || a.Value.IsNull())
-		})
-
-		if err = w.sendAck(id, append(failed, req.Actions...)); !errors.Is(err, errUnsendable) {
-			return err
-		}
-
-		w.logFailed(ctx, "the answer of the error handler was dropped", req, err)
+	if unsendable := actions.Err(); unsendable != nil {
+		return fmt.Errorf("%w: %w", errUnsendable, unsendable)
 	}
 
-	return w.sendAck(id, failed)
+	if w.errorHandler != nil {
+		size, count := len(actions.buf), actions.count
+
+		// The variable is there, so the handler can give it another value, but not
+		// unset it.
+		actions.keep = w.errorVariable
+		panicked := w.handleError(ctx, req, err)
+		actions.keep = ""
+
+		switch {
+		case panicked != nil:
+			w.logFailed(ctx, "error handler failed", req, panicked)
+		case actions.Err() != nil:
+			w.logFailed(ctx, "the answer of the error handler was dropped", req, actions.Err())
+		default:
+			return w.out.send(actions.ack())
+		}
+
+		actions.truncate(size, count)
+	}
+
+	return w.out.send(actions.ack())
 }
 
 // handle calls the handler, with a panic of it as its error.
@@ -171,52 +175,4 @@ func errorCode(err error) int64 {
 type notify struct {
 	streamID uint64
 	frameID  uint64
-}
-
-// appendAck appends the ACK for id with actions to buf, or returns an error if one
-// has a type that SPOP doesn't have, or if they are larger than what the connection
-// agreed on. That is checked after each action, so that an answer which is far too
-// large is not encoded in full first.
-func (w *worker) appendAck(buf []byte, id notify, actions Actions) ([]byte, error) {
-	start := len(buf)
-	limit := w.frameLimit()
-
-	buf = frame.AppendHeader(buf, frame.TypeAgentAck, id.streamID, id.frameID)
-
-	var err error
-
-	for i := range actions {
-		if buf, err = actions[i].AppendBinary(buf); err != nil {
-			return nil, err
-		}
-
-		if length := frame.Length(buf[start:]); length > limit {
-			return nil, fmt.Errorf("%w: %d of the %d actions have %d bytes, which exceeds the %d byte maximum", frame.ErrFrameTooBig, i+1, len(actions), length, limit)
-		}
-	}
-
-	frame.SetLength(buf[start:])
-
-	return buf, nil
-}
-
-// sendAck gives the ACK of a NOTIFY to the writer, with the actions that answer it.
-// The error is errUnsendable if they can't be encoded for this connection, in which
-// case nothing is sent, and errAfterDisconnect if the connection has said goodbye.
-//
-// Every frame goes out on the connection it belongs to. Section 3.2.1's "async"
-// capability would have allowed an ACK to leave on a sibling of the same engine; this
-// agent does not advertise it, so an ACK whose own connection has gone is dropped
-// rather than rerouted.
-func (w *worker) sendAck(id notify, actions Actions) error {
-	if w.out.isStopped() {
-		return errAfterDisconnect
-	}
-
-	ack, err := w.appendAck(w.out.buffer(), id, actions)
-	if err != nil {
-		return fmt.Errorf("%w: %w", errUnsendable, err)
-	}
-
-	return w.out.send(ack)
 }

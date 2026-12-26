@@ -7,6 +7,7 @@ package spop
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 
 	"github.com/go-spop/spop/internal/frame"
 )
@@ -23,10 +24,45 @@ func addItem(f *frame.Frame, name string, v any) {
 	f.Payload = payload
 }
 
-func actionsOf(f *frame.Frame) (Actions, error) {
+func actionsOf(f *frame.Frame) ([]Action, error) {
+	return decodeActions(f.Payload)
+}
+
+func decodeActions(buf []byte) ([]Action, error) {
 	var actions Actions
 
-	return actions, actions.UnmarshalBinary(f.Payload)
+	if err := actions.UnmarshalBinary(buf); err != nil {
+		return nil, err
+	}
+
+	return slices.AppendSeq(make([]Action, 0, actions.Len()), actions.All()), nil
+}
+
+func encodeActions(actions ...Action) []byte {
+	var list Actions
+
+	addActions(&list, actions...)
+
+	if list.Err() != nil {
+		panic(list.Err())
+	}
+
+	buf, err := list.AppendBinary(nil)
+	if err != nil {
+		panic(err)
+	}
+
+	return buf
+}
+
+func addActions(list *Actions, actions ...Action) {
+	for _, action := range actions {
+		if action.Type == ActionSetVar {
+			list.SetVar(action.Scope, action.Name, action.Value)
+		} else {
+			list.UnsetVar(action.Scope, action.Name)
+		}
+	}
 }
 
 func setMessages(f *frame.Frame, messages Messages) {

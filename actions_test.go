@@ -15,7 +15,7 @@ import (
 func BenchmarkActionsReset(b *testing.B) {
 	const str = "foo"
 
-	as := make(spop.Actions, 0)
+	var as spop.Actions
 
 	for i := 0; b.Loop(); i++ {
 		for range 200 {

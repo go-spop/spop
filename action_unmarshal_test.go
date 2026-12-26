@@ -16,12 +16,12 @@ func TestUnmarshalWireBytes(t *testing.T) {
 	testCases := []struct {
 		name     string
 		have     []byte
-		expected Actions
+		expected []Action
 	}{
 		{
 			"ShouldUnmarshalEmptyList",
 			[]byte{},
-			Actions{},
+			[]Action{},
 		},
 		{
 			"ShouldUnmarshalUnsetVar",
@@ -31,7 +31,7 @@ func TestUnmarshalWireBytes(t *testing.T) {
 				0x01,
 				0x08, 'i', 'p', '_', 's', 'c', 'o', 'r', 'e',
 			},
-			Actions{NewUnsetVar(ScopeSession, "ip_score")},
+			[]Action{NewUnsetVar(ScopeSession, "ip_score")},
 		},
 		{
 			"ShouldUnmarshalSetVar",
@@ -42,7 +42,7 @@ func TestUnmarshalWireBytes(t *testing.T) {
 				0x08, 'i', 'p', '_', 's', 'c', 'o', 'r', 'e',
 				0x03, 0x09,
 			},
-			Actions{NewSetVar(ScopeSession, "ip_score", uint32(9))},
+			[]Action{NewSetVar(ScopeSession, "ip_score", uint32(9))},
 		},
 		{
 			"ShouldUnmarshalConsecutiveActions",
@@ -50,7 +50,7 @@ func TestUnmarshalWireBytes(t *testing.T) {
 				0x02, 0x02, 0x00, 0x01, 'a',
 				0x01, 0x03, 0x04, 0x01, 'b', 0x03, 0x07,
 			},
-			Actions{
+			[]Action{
 				NewUnsetVar(ScopeProcess, "a"),
 				NewSetVar(ScopeResponse, "b", uint32(7)),
 			},
@@ -59,7 +59,7 @@ func TestUnmarshalWireBytes(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actual, err := unmarshal(tc.have)
+			actual, err := decodeActions(tc.have)
 			require.NoError(t, err)
 			require.Len(t, actual, len(tc.expected))
 
@@ -73,18 +73,18 @@ func TestUnmarshalWireBytes(t *testing.T) {
 func TestUnmarshalRoundTripsMarshal(t *testing.T) {
 	testCases := []struct {
 		name string
-		have Actions
+		have []Action
 	}{
-		{"ShouldRoundTripUnsetVar", Actions{NewUnsetVar(ScopeTransaction, "ip_score")}},
-		{"ShouldRoundTripSetVar", Actions{NewSetVar(ScopeSession, "ip_score", uint32(42))}},
-		{"ShouldRoundTripStringValue", Actions{NewSetVar(ScopeRequest, "name", "the quick brown fox")}},
-		{"ShouldRoundTripBinaryValue", Actions{NewSetVar(ScopeResponse, "blob", []byte{1, 2, 3})}},
-		{"ShouldRoundTripIPv4Value", Actions{NewSetVar(ScopeSession, "client", netip.MustParseAddr("192.0.2.1"))}},
-		{"ShouldRoundTripBooleanValue", Actions{NewSetVar(ScopeProcess, "flag", true)}},
-		{"ShouldRoundTripEmptyName", Actions{NewUnsetVar(ScopeSession, "")}},
+		{"ShouldRoundTripUnsetVar", []Action{NewUnsetVar(ScopeTransaction, "ip_score")}},
+		{"ShouldRoundTripSetVar", []Action{NewSetVar(ScopeSession, "ip_score", uint32(42))}},
+		{"ShouldRoundTripStringValue", []Action{NewSetVar(ScopeRequest, "name", "the quick brown fox")}},
+		{"ShouldRoundTripBinaryValue", []Action{NewSetVar(ScopeResponse, "blob", []byte{1, 2, 3})}},
+		{"ShouldRoundTripIPv4Value", []Action{NewSetVar(ScopeSession, "client", netip.MustParseAddr("192.0.2.1"))}},
+		{"ShouldRoundTripBooleanValue", []Action{NewSetVar(ScopeProcess, "flag", true)}},
+		{"ShouldRoundTripEmptyName", []Action{NewUnsetVar(ScopeSession, "")}},
 		{
 			"ShouldRoundTripEveryScope",
-			Actions{
+			[]Action{
 				NewUnsetVar(ScopeProcess, "a"),
 				NewUnsetVar(ScopeSession, "b"),
 				NewUnsetVar(ScopeTransaction, "c"),
@@ -94,7 +94,7 @@ func TestUnmarshalRoundTripsMarshal(t *testing.T) {
 		},
 		{
 			"ShouldRoundTripSetVarThenUnsetVar",
-			Actions{
+			[]Action{
 				NewSetVar(ScopeSession, "ip_score", uint32(9)),
 				NewUnsetVar(ScopeSession, "ip_score"),
 			},
@@ -103,17 +103,7 @@ func TestUnmarshalRoundTripsMarshal(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			var (
-				buf []byte
-				err error
-			)
-
-			for _, a := range tc.have {
-				buf, err = a.AppendBinary(buf)
-				require.NoError(t, err)
-			}
-
-			actual, err := unmarshal(buf)
+			actual, err := decodeActions(encodeActions(tc.have...))
 			require.NoError(t, err)
 			require.Len(t, actual, len(tc.have))
 
@@ -147,7 +137,7 @@ func TestUnmarshalRejectsMalformedInput(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := unmarshal(tc.have)
+			_, err := decodeActions(tc.have)
 			assert.Error(t, err)
 		})
 	}
