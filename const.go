@@ -93,6 +93,10 @@ const (
 // "option set-on-error" (SPOE section 2.2).
 const errorCodeAgent int64 = 256
 
+// errorCodeTimeout is what HAProxy sets that variable to when "a timeout occurred
+// during the event processing" (SPOE section 2.2).
+const errorCodeTimeout int64 = 1
+
 // DefaultErrorVariable is the name in the example of "option set-on-error" (SPOE section
 // 2.2).
 const DefaultErrorVariable = "error"

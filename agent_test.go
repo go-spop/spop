@@ -26,8 +26,8 @@ func TestNewTimeouts(t *testing.T) {
 		},
 		{
 			"ShouldUseOptions",
-			[]Option{WithHandshakeTimeout(time.Second), WithIdleTimeout(2 * time.Second), WithWriteTimeout(3 * time.Second)},
-			timeouts{Handshake: time.Second, Idle: 2 * time.Second, Write: 3 * time.Second},
+			[]Option{WithHandshakeTimeout(time.Second), WithIdleTimeout(2 * time.Second), WithWriteTimeout(3 * time.Second), WithHandlerTimeout(4 * time.Second)},
+			timeouts{Handshake: time.Second, Idle: 2 * time.Second, Write: 3 * time.Second, Handler: 4 * time.Second},
 		},
 		{
 			"ShouldDisableDefaults",

@@ -16,8 +16,14 @@ import (
 var ErrFrameTooBig = frame.ErrFrameTooBig
 
 // ErrShutdown is what Serve returns once Shutdown has been called, so a caller
-// can tell a deliberate stop from a listener that broke.
+// can tell a deliberate stop from a listener that broke. It is also the cause that
+// the context of a handler is cancelled with when Shutdown stops waiting for it.
 var ErrShutdown = errors.New("agent: shutdown")
+
+// ErrConnectionClosed is the cause that the context of a handler is cancelled with
+// when its connection ends before it has answered: HAProxy closed it, or it failed.
+// The answer has nowhere to go. See [context.Cause].
+var ErrConnectionClosed = errors.New("agent: connection closed")
 
 // PanicError is the error of a request whose handler panicked. The agent recovers
 // from that, and the request fails as it does with any other error.
