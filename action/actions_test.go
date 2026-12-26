@@ -19,7 +19,7 @@ func BenchmarkActionsPool(b *testing.B) {
 
 	for i := 0; b.Loop(); i++ {
 		for range 200 {
-			as.SetVar(action.ScopeSession, str, nil)
+			as.SetVar(action.ScopeSession, str, true)
 		}
 
 		as.Reset()

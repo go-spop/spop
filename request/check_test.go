@@ -48,7 +48,7 @@ func TestRequestCheckRefusesUnsupportedType(t *testing.T) {
 	defer ReleaseRequest(req)
 
 	req.MaxFrameSize = 256
-	req.Actions.SetVar(action.ScopeTransaction, "answer", struct{}{})
+	req.Actions = append(req.Actions, action.NewSetVar(action.ScopeTransaction, "answer", struct{}{}))
 
 	err := req.Check()
 
