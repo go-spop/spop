@@ -83,18 +83,15 @@ func TestAuth(t *testing.T) {
 }
 
 func authenticate(t *testing.T) func(context.Context, *spop.Request) error {
-	return func(_ context.Context, req *spop.Request) error {
-		if m, ok := req.Messages.Get("check-request"); ok {
-			authenticateRequest(t, req, m.Args)
+	mux := spop.NewMux()
 
-			return nil
-		}
+	mux.Message("check-request", func(_ context.Context, req *spop.Request, m *spop.Message) error {
+		authenticateRequest(t, req, m.Args)
 
-		m, ok := req.Messages.Get("check-response")
-		if !assert.True(t, ok) {
-			return nil
-		}
+		return nil
+	})
 
+	mux.Message("check-response", func(_ context.Context, req *spop.Request, m *spop.Message) error {
 		status, err := m.Args.GetAs[int64]("status")
 		assert.NoError(t, err)
 		req.Actions.SetVar(spop.ScopeTransaction, "status", status)
@@ -107,7 +104,9 @@ func authenticate(t *testing.T) func(context.Context, *spop.Request) error {
 		}
 
 		return nil
-	}
+	})
+
+	return mux.Handle
 }
 
 func authenticateRequest(t *testing.T, req *spop.Request, arguments *spop.KV) {

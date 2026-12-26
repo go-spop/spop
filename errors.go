@@ -64,6 +64,9 @@ var ErrMalformedAction = errors.New("malformed action")
 // one byte (section 3.2), can count.
 var ErrTooManyArguments = errors.New("message has more than 255 arguments")
 
+// ErrUnknownMessage reports a message that a [Mux] has no function for.
+var ErrUnknownMessage = errors.New("unknown message")
+
 // ErrNotFound reports that a list has no item with the name.
 var ErrNotFound = errors.New("item not found")
 

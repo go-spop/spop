@@ -75,6 +75,17 @@ http-request deny deny_status 403 unless { var(txn.auth.allow) -m bool }
 An error only affects the request it is for. The agent logs it, and sets the variable `error` instead of those of the
 function, as `option set-on-error error` of HAProxy does. A function that panics is such an error too.
 
+With more than one message, a `Mux` calls a function for each by its name:
+
+```go
+mux := spop.NewMux()
+
+mux.Message("check-request", checkRequest)
+mux.Message("check-response", checkResponse)
+
+a := spop.NewAgent(mux.Handle)
+```
+
 `Shutdown` stops it without losing the questions that wait for an answer. See the
 [package documentation](https://pkg.go.dev/github.com/go-spop/spop) for that, and for the limits and timeouts.
 
