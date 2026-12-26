@@ -73,21 +73,24 @@ const (
 	helloKeyVersion           = "version"
 )
 
-// Status codes from SPOE 2.0 section 3.5.
-const (
-	statusCodeNormal         uint32 = 0
-	statusCodeIOError        uint32 = 1
-	statusCodeTimeout        uint32 = 2
-	statusCodeFrameTooBig    uint32 = 3
-	statusCodeInvalidFrame   uint32 = 4
-	statusCodeNoVersion      uint32 = 5
-	statusCodeNoMaxFrameSize uint32 = 6
-	statusCodeNoCapabilities uint32 = 7
-	statusCodeBadVersion     uint32 = 8
-	statusCodeBadFrameSize   uint32 = 9
-	statusCodeFragmentation  uint32 = 10
-	statusCodeUnknown        uint32 = 99
-)
+// statusNames has what section 3.5 says of each Status.
+var statusNames = map[Status]string{
+	StatusNormal:         "normal",
+	StatusIO:             "I/O error",
+	StatusTimeout:        "a timeout occurred",
+	StatusTooBig:         "frame is too big",
+	StatusInvalid:        "invalid frame received",
+	StatusNoVersion:      "version value not found",
+	StatusNoFrameSize:    "max-frame-size value not found",
+	StatusNoCapabilities: "capabilities value not found",
+	StatusBadVersion:     "unsupported version",
+	StatusBadFrameSize:   "max-frame-size too big or too small",
+	StatusFragmentation:  "payload fragmentation is not supported",
+	StatusInterlaced:     "invalid interlaced frames",
+	StatusFrameID:        "frame-id not found",
+	StatusResource:       "resource allocation error",
+	StatusUnknown:        "an unknown error occurred",
+}
 
 // errorCodeAgent is what HAProxy adds to the status code of an agent for the variable of
 // "option set-on-error" (SPOE section 2.2).

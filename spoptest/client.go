@@ -52,7 +52,7 @@ func NewClient(conn net.Conn, options ...Option) *Client {
 }
 
 // Hello sends the HAPROXY-HELLO frame and checks the AGENT-HELLO that answers it. It
-// returns a DisconnectError if the agent disconnects instead.
+// returns a [*spop.DisconnectError] if the agent disconnects instead.
 func (c *Client) Hello() error {
 	list := spop.NewKV()
 
@@ -216,7 +216,7 @@ func (c *Client) Notify() error {
 }
 
 // Send sends messages in a NOTIFY frame, and returns the actions of the ACK frame
-// that answers it. It returns a DisconnectError if the agent disconnects instead, and
+// that answers it. It returns a [*spop.DisconnectError] if the agent disconnects instead, and
 // spop.ErrFrameTooBig without sending anything if the agent doesn't accept that size.
 // Nil is the same as no messages.
 //

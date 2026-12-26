@@ -25,6 +25,19 @@ var ErrShutdown = errors.New("agent: shutdown")
 // The answer has nowhere to go. See [context.Cause].
 var ErrConnectionClosed = errors.New("agent: connection closed")
 
+// DisconnectError is why a connection ends, as a DISCONNECT frame says it (section
+// 3.2.8 and 3.2.9): what the agent tells HAProxy, and for a client what an agent told
+// it.
+type DisconnectError struct {
+	Status  Status
+	Message string
+}
+
+// Error returns the message with the status.
+func (e *DisconnectError) Error() string {
+	return fmt.Sprintf("%s (status code %d)", e.Message, uint32(e.Status))
+}
+
 // PanicError is the error of a request whose handler panicked. The agent recovers
 // from that, and the request fails as it does with any other error.
 type PanicError struct {
@@ -72,6 +85,10 @@ var ErrNotFound = errors.New("item not found")
 
 // ErrType reports that an item has a value of another type than was asked for.
 var ErrType = errors.New("item has another type")
+
+// ErrIntegerRange reports an integer that is not one of the type it was sent as: an
+// INT32 or a UINT32 that needs more than 32 bits.
+var ErrIntegerRange = errors.New("integer does not fit its type")
 
 // ErrEmptyBuffer reports an empty buffer passed to Decode..
 var ErrEmptyBuffer = errors.New("empty buffer for decode")

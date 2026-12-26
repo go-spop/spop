@@ -54,17 +54,17 @@ func (f *Frame) ReadLimit(src io.Reader, limit uint32, accept []Type) error {
 	// that way spurious connections (say someone calling curl on port) won't cause it to
 	// allocate gigabytes of RAM.
 	if !f.Type.known() {
-		return fmt.Errorf("unexpected frame type %d", f.Type)
+		return fmt.Errorf("%w: unexpected frame type %d", ErrInvalid, f.Type)
 	}
 
 	// Same reason, one step further: a type this reader will not act on costs
 	// nothing beyond the header it has already read.
 	if !acceptsType(accept, f.Type) {
-		return fmt.Errorf("unexpected frame type %d from this peer", f.Type)
+		return fmt.Errorf("%w: unexpected frame type %d from this peer", ErrInvalid, f.Type)
 	}
 
 	if f.Len < minFrameLen {
-		return fmt.Errorf("invalid frame length %d", f.Len)
+		return fmt.Errorf("%w: length %d", ErrInvalid, f.Len)
 	}
 
 	if f.Len > limit {
@@ -91,14 +91,14 @@ func (f *Frame) ReadLimit(src io.Reader, limit uint32, accept []Type) error {
 
 	f.StreamID, n = varint.Uvarint(buf)
 	if n < 0 {
-		return fmt.Errorf("truncated STREAM-ID varint")
+		return fmt.Errorf("%w: truncated STREAM-ID varint", ErrInvalid)
 	}
 
 	buf = buf[n:]
 
 	f.FrameID, n = varint.Uvarint(buf)
 	if n < 0 {
-		return fmt.Errorf("truncated FRAME-ID varint")
+		return fmt.Errorf("%w: truncated FRAME-ID varint", ErrInvalid)
 	}
 
 	f.Payload = buf[n:]

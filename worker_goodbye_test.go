@@ -29,7 +29,7 @@ func TestWorkerWritesNothingAfterTheAgentDisconnect(t *testing.T) {
 		go func() {
 			defer close(sent)
 
-			w.disconnect(statusCodeNormal, "connection closed by server")
+			w.disconnect(StatusNormal, "connection closed by server")
 		}()
 
 		assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeNormal)
