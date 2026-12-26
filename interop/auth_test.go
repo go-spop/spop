@@ -84,17 +84,17 @@ func TestAuth(t *testing.T) {
 	})
 }
 
-func authenticate(t *testing.T) func(context.Context, *request.Request) {
-	return func(_ context.Context, req *request.Request) {
+func authenticate(t *testing.T) func(context.Context, *request.Request) error {
+	return func(_ context.Context, req *request.Request) error {
 		if m, err := req.Messages.GetByName("check-request"); err == nil {
 			authenticateRequest(t, req, m.KV)
 
-			return
+			return nil
 		}
 
 		m, err := req.Messages.GetByName("check-response")
 		if !assert.NoError(t, err) {
-			return
+			return nil
 		}
 
 		status, err := m.KV.GetAs[int64]("status")
@@ -107,6 +107,8 @@ func authenticate(t *testing.T) func(context.Context, *request.Request) {
 			assert.NoError(t, err)
 			req.Actions.SetVar(action.ScopeTransaction, "response_remove", remove)
 		}
+
+		return nil
 	}
 }
 

@@ -95,4 +95,4 @@ func TestNewMaxConnections(t *testing.T) {
 	}
 }
 
-func noopHandler(context.Context, *request.Request) {}
+func noopHandler(context.Context, *request.Request) error { return nil }

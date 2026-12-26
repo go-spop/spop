@@ -21,8 +21,10 @@ import (
 
 func TestWorkerAckAlwaysReturnsOnItsOwnConnection(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		handler := func(_ context.Context, r *request.Request) {
+		handler := func(_ context.Context, r *request.Request) error {
 			r.Actions.SetVar(action.ScopeSession, "answer", "42")
+
+			return nil
 		}
 
 		first := startWorkerWith(t, handler)

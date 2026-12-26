@@ -176,27 +176,27 @@ func Example_serverRequestHeaders() {
 
 // setRequestHeaders sets txn.auth.allow, and the headers for the backend in
 // txn.auth.request_headers and txn.auth.request_remove.
-func setRequestHeaders(_ context.Context, req *request.Request) {
+func setRequestHeaders(_ context.Context, req *request.Request) error {
 	m, err := req.Messages.GetByName("check-request")
 	if err != nil {
-		return
+		return err
 	}
 
 	data, err := m.KV.GetAs[[]byte]("headers")
 	if err != nil {
-		return
+		return err
 	}
 
 	list, err := headers.Parse(data)
 	if err != nil {
-		return
+		return err
 	}
 
 	r := http.Request{Header: list.HTTP()}
 
 	cookie, err := r.Cookie("session")
 	if err != nil || cookie.Value != "john-secret" {
-		return
+		return nil
 	}
 
 	// Bytes returns an error for a name or value that would add another header.
@@ -206,21 +206,18 @@ func setRequestHeaders(_ context.Context, req *request.Request) {
 		{Name: "Remote-Email", Value: "john@example.com"},
 	}.Bytes()
 	if err != nil {
-		return
+		return err
 	}
 
 	// This removes all cookies. See examples/auth for how to keep the others.
 	remove, err := headers.NamesBytes("Cookie", "Authorization")
 	if err != nil {
-		return
+		return err
 	}
 
 	req.Actions.SetVar(action.ScopeTransaction, "allow", true)
 	req.Actions.SetVar(action.ScopeTransaction, "request_headers", set)
 	req.Actions.SetVar(action.ScopeTransaction, "request_remove", remove)
 
-	// Without this, an answer that is too big would fail other requests too.
-	if err := req.Check(); err != nil {
-		req.Actions.Reset()
-	}
+	return nil
 }

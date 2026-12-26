@@ -23,27 +23,6 @@ import (
 	"github.com/go-spop/spop/transport"
 )
 
-func TestWorkerClosesWhenAnAckCannotBeEncoded(t *testing.T) {
-	conn := startWorkerWith(t, func(_ context.Context, r *request.Request) {
-		r.Actions = append(r.Actions, action.NewSetVar(action.ScopeSession, "answer", struct{}{}))
-	})
-
-	reader := bufio.NewReader(conn)
-
-	hello := haproxyHello(t)
-	defer frame.ReleaseFrame(hello)
-
-	_, err := hello.Encode(conn)
-	require.NoError(t, err)
-
-	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
-
-	writeNotify(t, conn, 1, 1)
-
-	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeUnknown)
-	assertConnectionClosed(t, conn, reader)
-}
-
 func TestWorkerClosesWhenAnAckWriteFails(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		client, server := net.Pipe()
@@ -54,8 +33,10 @@ func TestWorkerClosesWhenAnAckWriteFails(t *testing.T) {
 		conn.SetWriteTimeout(50 * time.Millisecond)
 
 		go Handle(conn, Config{
-			Handler: func(_ context.Context, r *request.Request) {
+			Handler: func(_ context.Context, r *request.Request) error {
 				r.Actions.SetVar(action.ScopeSession, "answer", "42")
+
+				return nil
 			},
 			Logger: logger.NewNop(),
 		})

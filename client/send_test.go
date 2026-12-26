@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/action"
+	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/message"
 	"github.com/go-spop/spop/request"
@@ -26,7 +27,6 @@ func TestClientSend(t *testing.T) {
 		name     string
 		have     any
 		expected action.Actions
-		err      error
 	}{
 		{
 			"ShouldReturnActions",
@@ -35,13 +35,6 @@ func TestClientSend(t *testing.T) {
 				action.NewSetVar(action.ScopeTransaction, "user", "john"),
 				action.NewUnsetVar(action.ScopeSession, "old"),
 			},
-			nil,
-		},
-		{
-			"ShouldReturnDisconnect",
-			struct{}{},
-			nil,
-			&DisconnectError{99, "cannot marshal frame: type not supported for encode to TypedData: struct {}"},
 		},
 	}
 
@@ -54,10 +47,10 @@ func TestClientSend(t *testing.T) {
 			require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
 
 			go worker.Handle(transport.NewConn(server), worker.Config{
-				Handler: func(_ context.Context, req *request.Request) {
+				Handler: func(_ context.Context, req *request.Request) error {
 					m, err := req.Messages.GetByName("auth")
 					if !assert.NoError(t, err) {
-						return
+						return err
 					}
 
 					cookie, _ := m.KV.Get("cookie")
@@ -65,6 +58,8 @@ func TestClientSend(t *testing.T) {
 
 					req.Actions = append(req.Actions, action.NewSetVar(action.ScopeTransaction, "user", tc.have))
 					req.Actions.UnsetVar(action.ScopeSession, "old")
+
+					return nil
 				},
 				Logger: logger.NewNop(),
 			})
@@ -79,12 +74,6 @@ func TestClientSend(t *testing.T) {
 
 			assert.Equal(t, tc.expected, actual)
 
-			if tc.err != nil {
-				assert.Equal(t, tc.err, err)
-
-				return
-			}
-
 			require.NoError(t, err)
 			require.NoError(t, c.Stop())
 		})
@@ -98,10 +87,12 @@ func TestClientSendTakesNilForNoMessages(t *testing.T) {
 	require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
 
 	go worker.Handle(transport.NewConn(server), worker.Config{
-		Handler: func(_ context.Context, req *request.Request) {
+		Handler: func(_ context.Context, req *request.Request) error {
 			assert.Empty(t, *req.Messages)
 
 			req.Actions.SetVar(action.ScopeTransaction, "seen", true)
+
+			return nil
 		},
 		Logger: logger.NewNop(),
 	})
@@ -114,4 +105,25 @@ func TestClientSendTakesNilForNoMessages(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, action.Actions{action.NewSetVar(action.ScopeTransaction, "seen", true)}, actual)
 	require.NoError(t, c.Stop())
+}
+
+func TestClientSendReportsAnAgentDisconnect(t *testing.T) {
+	c, agent := newTestClient(t)
+
+	go func() {
+		read(t, agent)
+
+		reply := frame.NewFrame()
+		reply.Type = frame.TypeAgentDisconnect
+		reply.KV.Add("status-code", uint32(99))
+		reply.KV.Add("message", "no such user")
+
+		_, err := reply.Encode(agent)
+		assert.NoError(t, err)
+	}()
+
+	actual, err := c.Send(542, 3, message.NewMessages())
+
+	assert.Nil(t, actual)
+	assert.Equal(t, &DisconnectError{99, "no such user"}, err)
 }

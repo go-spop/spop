@@ -94,7 +94,7 @@ func startWorkerTimeouts(t *testing.T, timeouts Timeouts) net.Conn {
 	client, server := net.Pipe()
 
 	go Handle(transport.NewConn(server), Config{
-		Handler:  func(context.Context, *request.Request) {},
+		Handler:  func(context.Context, *request.Request) error { return nil },
 		Logger:   logger.NewNop(),
 		Timeouts: timeouts,
 	})
