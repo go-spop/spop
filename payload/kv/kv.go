@@ -14,7 +14,7 @@ import (
 
 // AcquireKV returns an empty list from the pool.
 func AcquireKV() *KV {
-	return kvPool.Get().(*KV)
+	return kvPool.Get()
 }
 
 // ReleaseKV returns kv to the pool. It must not be used afterwards.
@@ -142,7 +142,7 @@ func (kv *KV) UnmarshalNB(buf []byte, count int) (int, error) {
 
 	var readBytes int
 
-	for i := 0; i < count; i++ {
+	for range count {
 		if len(buf) == 0 {
 			return readBytes, fmt.Errorf("buffer unexpectly end")
 		}

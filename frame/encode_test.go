@@ -39,9 +39,8 @@ func TestFrameWrite(t *testing.T) {
 
 func BenchmarkFrameEncode(b *testing.B) {
 	b.ReportAllocs()
-	b.ResetTimer()
 
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		f := NewFrame()
 		f.Type = TypeAgentDisconnect
 		f.FrameID = 123

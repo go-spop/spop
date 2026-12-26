@@ -4,7 +4,7 @@
 
 package frame
 
-import "sync"
+import "github.com/go-spop/spop/internal/pool"
 
 // FLAGS bits from SPOE 2.0 section 3.2.
 const (
@@ -35,8 +35,4 @@ var (
 	FromAgent   = []Type{TypeAgentHello, TypeAgentDisconnect, TypeAgentAck}
 )
 
-var framePool = sync.Pool{
-	New: func() any {
-		return NewFrame()
-	},
-}
+var framePool = pool.New(NewFrame)

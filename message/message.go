@@ -25,12 +25,7 @@ func newMessage() *Message {
 
 // AcquireMessage returns an empty message from the pool.
 func AcquireMessage() *Message {
-	m := messagePool.Get()
-	if m == nil {
-		return newMessage()
-	}
-
-	return m.(*Message)
+	return messagePool.Get()
 }
 
 // ReleaseMessage returns m to the pool. It must not be used afterwards.

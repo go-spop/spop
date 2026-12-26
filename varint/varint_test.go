@@ -63,7 +63,7 @@ func TestGetUVarint(t *testing.T) {
 func TestLoop(t *testing.T) {
 	buf := make([]byte, 10)
 
-	for i := uint64(0); i < 1e6; i++ {
+	for i := range uint64(1e6) {
 		PutUvarint(buf, i)
 
 		actual, _ := Uvarint(buf)
