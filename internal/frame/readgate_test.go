@@ -12,64 +12,33 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestReadLimitAcceptsOnlyTheTypesItWasGiven(t *testing.T) {
+func TestReadLimitAcceptsOnlyTheTypesOfTheDirection(t *testing.T) {
 	testCases := []struct {
 		name     string
-		have     func(*Frame)
-		accept   []Type
+		have     Type
+		from     Direction
 		expected bool
 	}{
-		{
-			"ShouldAcceptNotifyAsAgent",
-			func(f *Frame) { f.Type = TypeNotify },
-			FromHAProxy,
-			true,
-		},
-		{
-			"ShouldAcceptHAProxyHelloAsAgent",
-			func(f *Frame) {
-				f.Type = TypeHAProxyHello
-				f.Payload = []byte{0x01, 'a', 0x00}
-			},
-			FromHAProxy,
-			true,
-		},
-		{
-			"ShouldRefuseAgentAckAsAgent",
-			func(f *Frame) { f.Type = TypeAgentAck },
-			FromHAProxy,
-			false,
-		},
-		{
-			"ShouldRefuseAgentHelloAsAgent",
-			func(f *Frame) { f.Type = TypeAgentHello },
-			FromHAProxy,
-			false,
-		},
-		{
-			"ShouldAcceptAgentAckAsClient",
-			func(f *Frame) { f.Type = TypeAgentAck },
-			FromAgent,
-			true,
-		},
-		{
-			"ShouldRefuseNotifyAsClient",
-			func(f *Frame) { f.Type = TypeNotify },
-			FromAgent,
-			false,
-		},
-		{
-			"ShouldAcceptEitherDirectionWithoutSet",
-			func(f *Frame) { f.Type = TypeAgentAck },
-			nil,
-			true,
-		},
+		{"ShouldAcceptHAProxyHelloFromHAProxy", TypeHAProxyHello, FromHAProxy, true},
+		{"ShouldAcceptHAProxyDisconnectFromHAProxy", TypeHAProxyDisconnect, FromHAProxy, true},
+		{"ShouldAcceptNotifyFromHAProxy", TypeNotify, FromHAProxy, true},
+		{"ShouldRefuseAgentHelloFromHAProxy", TypeAgentHello, FromHAProxy, false},
+		{"ShouldRefuseAgentDisconnectFromHAProxy", TypeAgentDisconnect, FromHAProxy, false},
+		{"ShouldRefuseAgentAckFromHAProxy", TypeAgentAck, FromHAProxy, false},
+		{"ShouldAcceptAgentHelloFromAgent", TypeAgentHello, FromAgent, true},
+		{"ShouldAcceptAgentDisconnectFromAgent", TypeAgentDisconnect, FromAgent, true},
+		{"ShouldAcceptAgentAckFromAgent", TypeAgentAck, FromAgent, true},
+		{"ShouldRefuseHAProxyHelloFromAgent", TypeHAProxyHello, FromAgent, false},
+		{"ShouldRefuseHAProxyDisconnectFromAgent", TypeHAProxyDisconnect, FromAgent, false},
+		{"ShouldRefuseNotifyFromAgent", TypeNotify, FromAgent, false},
+		{"ShouldAcceptNotifyFromEither", TypeNotify, FromEither, true},
+		{"ShouldAcceptAgentAckFromEither", TypeAgentAck, FromEither, true},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := NewFrame()
-			tc.have(f)
+			f.Type = tc.have
 
 			buf := &bytes.Buffer{}
 
@@ -78,12 +47,38 @@ func TestReadLimitAcceptsOnlyTheTypesItWasGiven(t *testing.T) {
 
 			actual := NewFrame()
 
-			err = actual.ReadLimit(bytes.NewReader(buf.Bytes()), MaxFrameSize, tc.accept)
+			err = actual.ReadLimit(bytes.NewReader(buf.Bytes()), MaxFrameSize, tc.from)
 			if tc.expected {
 				assert.NoError(t, err)
 			} else {
-				assert.Error(t, err)
+				assert.ErrorIs(t, err, ErrInvalid)
 			}
+		})
+	}
+}
+
+func TestReadLimitRefusesTypesOfNoDirection(t *testing.T) {
+	testCases := []struct {
+		name string
+		have byte
+		from Direction
+	}{
+		{"ShouldRefuseTypeOfFragmentFromEither", 0x00, FromEither},
+		{"ShouldRefuseTypeOfFragmentFromHAProxy", 0x00, FromHAProxy},
+		{"ShouldRefuseTypeOfFragmentFromAgent", 0x00, FromAgent},
+		{"ShouldRefuseUnknownTypeFromEither", 0x7f, FromEither},
+		{"ShouldRefuseUnknownTypeFromHAProxy", 0x04, FromHAProxy},
+		{"ShouldRefuseUnknownTypeFromAgent", 0x68, FromAgent},
+	}
+
+	// Section 3.2.2: the frame types. Type 0 was that of a fragment, which no frame is.
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			have := []byte{0x00, 0x00, 0x00, 0x07, tc.have, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00}
+
+			err := NewFrame().ReadLimit(bytes.NewReader(have), MaxFrameSize, tc.from)
+
+			assert.ErrorIs(t, err, ErrInvalid)
 		})
 	}
 }

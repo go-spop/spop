@@ -6,10 +6,6 @@ package frame
 
 import "errors"
 
-// ErrAbortWithoutFin reports the one FLAGS combination section 3.2 forbids, at
-// docs/SPOE.txt:718: "When it is set, the FIN bit must also be set.".
-var ErrAbortWithoutFin = errors.New("frame: ABORT set without FIN")
-
 // ErrInvalid reports a frame that isn't as section 3.2 has it, apart from what the
 // other errors here are for.
 var ErrInvalid = errors.New("invalid frame")

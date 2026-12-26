@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-spop/spop/internal/frame"
 	"github.com/go-spop/spop/internal/transport"
 )
 
@@ -72,7 +73,7 @@ func WithMaxFrameSize(n uint32) Option {
 		n = MaxFrameSize
 	}
 
-	n = min(max(n, minFrameSize), MaxFrameSize)
+	n = min(max(n, frame.MinFrameSize), MaxFrameSize)
 
 	return func(a *Agent) { a.maxFrameSize = n }
 }

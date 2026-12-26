@@ -7,7 +7,6 @@ package frame
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
 	"io"
 	"net"
 	"os"
@@ -20,22 +19,31 @@ import (
 
 func TestFrameReadLimit(t *testing.T) {
 	testCases := []struct {
-		name     string
-		have     uint32
-		limit    uint32
-		expected bool
+		name  string
+		have  []byte
+		limit uint32
+		err   error
 	}{
-		{"ShouldRefuseLengthAboveLimit", 300, 256, true},
-		{"ShouldAcceptLengthEqualToLimit", 256, 256, false},
-		{"ShouldCapLimitAtMaxFrameSize", MaxFrameSize + 1, ^uint32(0), true},
+		{"ShouldRefuseLengthAboveLimit", helloHeader(300), 256, ErrFrameTooBig},
+		{"ShouldAcceptLengthEqualToLimit", helloFrame(256), 256, nil},
+		{"ShouldCapLimitAtMaxFrameSize", helloHeader(MaxFrameSize + 1), ^uint32(0), ErrFrameTooBig},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := NewFrame()
 
-			err := f.ReadLimit(bytes.NewReader(helloHeader(tc.have)), tc.limit, nil)
-			assert.Equal(t, tc.expected, errors.Is(err, ErrFrameTooBig), "actual error: %v", err)
+			err := f.ReadLimit(bytes.NewReader(tc.have), tc.limit, FromEither)
+
+			if tc.err != nil {
+				assert.ErrorIs(t, err, tc.err)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.limit, f.Len)
+			assert.Len(t, f.Payload, int(tc.limit)-7)
 		})
 	}
 }
@@ -69,4 +77,13 @@ func TestFrameReadPreservesTheErrorChainOnTheBody(t *testing.T) {
 
 func helloHeader(length uint32) []byte {
 	return append(binary.BigEndian.AppendUint32(nil, length), byte(TypeHAProxyHello))
+}
+
+func helloFrame(length uint32) []byte {
+	have := make([]byte, frameLengthPrefix+length)
+
+	copy(have, helloHeader(length))
+	binary.BigEndian.PutUint32(have[frameLengthPrefix+1:], flagFin)
+
+	return have
 }

@@ -27,7 +27,6 @@ func TestFrameHAProxyFixtures(t *testing.T) {
 			f := NewFrame()
 
 			require.NoError(t, f.ReadLimit(bytes.NewReader(have), MaxFrameSize, FromHAProxy))
-			assert.True(t, f.IsFin())
 
 			var actual bytes.Buffer
 

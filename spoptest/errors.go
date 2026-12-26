@@ -8,6 +8,7 @@ import (
 	"errors"
 
 	"github.com/go-spop/spop"
+	"github.com/go-spop/spop/internal/frame"
 )
 
 // ErrVersion reports an AGENT-HELLO without a version that was offered.
@@ -20,8 +21,8 @@ var ErrMaxFrameSize = errors.New("spoptest: the max-frame-size of the agent can'
 // of an answer.
 func newDisconnectError(list *spop.KV) *spop.DisconnectError {
 	// What is missing or has another type is left at zero.
-	code, _ := list.GetAs[uint32]("status-code")
-	message, _ := list.GetAs[string]("message")
+	code, _ := list.GetAs[uint32](frame.KeyStatusCode)
+	message, _ := list.GetAs[string](frame.KeyMessage)
 
 	return &spop.DisconnectError{Status: spop.Status(code), Message: message}
 }
