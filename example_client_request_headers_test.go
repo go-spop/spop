@@ -145,7 +145,7 @@ func Example_clientRequestHeaders() {
 		{{Name: "Authorization", Value: "Bearer other"}},
 		{{Name: "Authorization", Value: "Bearer john-token"}, {Name: "Authorization", Value: "Bearer other"}},
 	} {
-		data, err := list.Bytes()
+		data, err := list.MarshalBinary()
 		if err != nil {
 			fmt.Println(err)
 
