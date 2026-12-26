@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"os"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -116,6 +117,101 @@ func TestWorkerAnswersAHAProxyDisconnectWhileSaturated(t *testing.T) {
 	require.NoError(t, err)
 
 	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeNormal)
+}
+
+func TestWorkerReadsWhileAtTheInFlightLimit(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     int
+		expected bool
+	}{
+		{"ShouldReadWithHandlerRunning", 1, true},
+		{"ShouldReadWithNotifyWaiting", 2, true},
+		{"ShouldNotReadWithBacklogFull", 3, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				entered := make(chan struct{}, tc.have)
+				release := make(chan struct{})
+
+				client, _, _ := startWorkerLimited(t, 1, func(context.Context, *Request) error {
+					entered <- struct{}{}
+
+					<-release
+
+					return nil
+				})
+
+				reader := completeDefaultHandshake(t, client)
+
+				for i := range tc.have {
+					writeNotify(t, client, uint64(i+1), 1)
+				}
+
+				synctest.Wait()
+
+				assert.Len(t, entered, 1)
+
+				disconnect := frame.NewFrame()
+
+				disconnect.Type = frame.TypeHAProxyDisconnect
+				addItem(disconnect, "status-code", uint32(0))
+				addItem(disconnect, "message", "normal")
+
+				require.NoError(t, client.SetWriteDeadline(time.Now().Add(time.Second)))
+
+				_, err := disconnect.Encode(client)
+
+				if tc.expected {
+					require.NoError(t, err)
+					assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeNormal)
+				} else {
+					require.ErrorIs(t, err, os.ErrDeadlineExceeded)
+				}
+
+				synctest.Wait()
+				close(release)
+				synctest.Wait()
+
+				assert.Len(t, entered, map[bool]int{true: 1, false: tc.have}[tc.expected])
+
+				client.Close()
+			})
+		})
+	}
+}
+
+func TestWorkerDoesNotRunAWaitingNotifyAfterThePeerLeft(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		entered := make(chan struct{}, 2)
+		cancelled := make(chan struct{}, 2)
+
+		client, _, _ := startWorkerLimited(t, 1, func(ctx context.Context, _ *Request) error {
+			entered <- struct{}{}
+
+			<-ctx.Done()
+
+			cancelled <- struct{}{}
+
+			return nil
+		})
+
+		completeDefaultHandshake(t, client)
+
+		writeNotify(t, client, 1, 1)
+		writeNotify(t, client, 2, 2)
+
+		synctest.Wait()
+
+		client.Close()
+
+		synctest.Wait()
+
+		assert.Len(t, entered, 1)
+		assert.Len(t, cancelled, 1)
+	})
 }
 
 func TestWorkerDrainAbandonsANotifyWaitingForASlot(t *testing.T) {

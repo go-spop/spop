@@ -72,8 +72,8 @@ type connConfig struct {
 	Done <-chan struct{}
 
 	// MaxInFlight bounds how many NOTIFY handlers this connection may run at
-	// once. Zero or less means unlimited, so a zero-value connConfig behaves as it
-	// always has.
+	// once, and how many more NOTIFY frames may wait for their turn. Zero or less
+	// means unlimited, so a zero-value connConfig behaves as it always has.
 	MaxInFlight int
 }
 
@@ -114,6 +114,7 @@ func serve(conn *transport.Conn, cfg connConfig) {
 	// channel that would block on the first acquire.
 	if cfg.MaxInFlight > 0 {
 		w.slots = make(chan struct{}, cfg.MaxInFlight)
+		w.backlog = make(chan struct{}, cfg.MaxInFlight)
 	}
 
 	if err := w.run(); err != nil {
@@ -159,16 +160,18 @@ type worker struct {
 	timerMu   sync.Mutex
 	timedOut  bool
 
-	// slots bounds the NOTIFY handlers running at once. Nil when unlimited: a
-	// send on a nil channel blocks forever, which is the exact opposite of
-	// disabled, so every use goes through acquireSlot/releaseSlot and their
-	// explicit nil checks.
+	// slots bounds the NOTIFY handlers running at once, and backlog the NOTIFY
+	// frames that were read and wait for one of the slots. Both are nil when
+	// unlimited: a send on a nil channel blocks forever, which is the exact
+	// opposite of disabled, so every use goes through admit, acquireSlot and
+	// releaseSlot and their explicit nil checks.
 	//
 	// Kept alongside inflight rather than replacing it. They are not
-	// redundant: this channel provides a bounded acquire, the WaitGroup
+	// redundant: these channels provide a bounded acquire, the WaitGroup
 	// provides wait-for-zero, and drain needs the latter. Faking wait-for-zero
 	// by acquiring all N slots breaks the moment the limit is disabled.
-	slots chan struct{}
+	slots   chan struct{}
+	backlog chan struct{}
 
 	// logger has the address of the peer, and its engine-id once it has said so.
 	logger   *slog.Logger
@@ -313,38 +316,81 @@ func (w *worker) shuttingDown() bool {
 	}
 }
 
-// acquireSlot takes an in-flight slot, blocking while the connection is at its
-// limit -- which is the backpressure: a worker parked here is not reading, so
-// ACKs stop reaching HAProxy and its own "max-waiting-frames" (section 2.2)
-// throttles it. Reports false if a drain began first.
+// admit takes a place in the backlog for a NOTIFY that was read, which it has until
+// its handler has a slot. It blocks while the backlog is full, and reports false if a
+// drain began first.
 //
-// This is also why "a saturated connection still processes control frames"
-// only holds up to the point the read loop parks here. The read deadline
-// armed before the read that produced this frame was consumed by that read;
-// nothing rearms it while this call blocks. So while parked in acquireSlot,
-// neither a HAPROXY-DISCONNECT nor the idle timeout can be observed -- only a
-// freed slot or done (drain) wakes this select. The guarantee is: the
-// connection keeps servicing control frames while it is merely at its limit;
-// once a further NOTIFY has been read on top of that, the read loop itself is
-// blocked here until capacity frees up or a drain begins.
-func (w *worker) acquireSlot() bool {
-	if w.slots == nil {
+// Backpressure rather than rejection: SPOP has no per-stream refusal. An ACK
+// carries actions only, and section 3.5's status codes travel in an
+// AGENT-DISCONNECT, which is connection-level and terminal, so there is no way
+// to tell HAProxy "this one NOTIFY is refused". The choice is between slowing
+// down and hanging up, and hanging up discards in-flight ACKs for what is
+// usually a transient spike.
+//
+// The read loop doesn't wait for a slot, so that a connection at its limit still
+// reads: it sees a HAPROXY-DISCONNECT, a peer that has gone, and takes part in its
+// own shutdown. It only stops when the backlog is full as well, which is when the
+// peer has sent twice as many as may run. A worker parked here is not reading, so
+// HAProxy's own "max-waiting-frames" (section 2.2) throttles it, and only room in
+// the backlog or a drain wakes it.
+func (w *worker) admit() bool {
+	if w.backlog == nil {
 		return true
 	}
 
-	// A drain that has already begun wins over a slot that happens to be free:
-	// the select below picks at random when both are ready, which would make
-	// "a NOTIFY parked on a slot is never dispatched" a coin flip.
+	// A drain that has already begun wins over room that happens to be there: the
+	// select below picks at random when both are ready.
 	if w.shuttingDown() {
 		return false
 	}
 
 	select {
-	case w.slots <- struct{}{}:
+	case w.backlog <- struct{}{}:
 		return true
 	case <-w.done:
 		return false
 	}
+}
+
+// acquireSlot takes an in-flight slot for a NOTIFY that was admitted, blocking while
+// the connection is at its limit, and gives its place in the backlog to another.
+// Reports false if a drain began first, or if the connection ended: the NOTIFY is
+// not answered then.
+func (w *worker) acquireSlot() bool {
+	if w.slots == nil {
+		return true
+	}
+
+	defer func() { <-w.backlog }()
+
+	// A drain that has already begun wins over a slot that happens to be free, as
+	// does the end of the connection: the select below picks at random when both
+	// are ready, which would make "a NOTIFY parked on a slot is never dispatched" a
+	// coin flip. Checked again with the slot, for one that began in between.
+	if w.over() {
+		return false
+	}
+
+	select {
+	case w.slots <- struct{}{}:
+		if w.over() {
+			<-w.slots
+
+			return false
+		}
+
+		return true
+	case <-w.done:
+		return false
+	case <-w.ctx.Done():
+		return false
+	}
+}
+
+// over reports whether no handler is to start anymore: the agent has begun draining,
+// or the connection has ended.
+func (w *worker) over() bool {
+	return w.shuttingDown() || w.ctx.Err() != nil
 }
 
 func (w *worker) releaseSlot() {
@@ -574,21 +620,9 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 			return false, fmt.Errorf("worker not ready, but got Notify frame")
 		}
 
-		// Backpressure rather than rejection: SPOP has no per-stream refusal.
-		// An ACK carries actions only, and section 3.5's status codes travel in
-		// an AGENT-DISCONNECT, which is connection-level and terminal, so there
-		// is no way to tell HAProxy "this one NOTIFY is refused". The choice is
-		// between slowing down and hanging up, and hanging up discards
-		// in-flight ACKs for what is usually a transient spike.
-		//
-		// The gate is here, after the frame is decoded, and not on the read: a
-		// saturated connection must still process a HAPROXY-DISCONNECT and
-		// still take part in its own shutdown. Gating the read starves the
-		// control path exactly when the connection is in most trouble.
-		if !w.acquireSlot() {
-			// The drain began while this NOTIFY waited for capacity. Not
-			// dispatching it is the same policy as for one arriving after the
-			// drain starts.
+		if !w.admit() {
+			// The drain began while this NOTIFY waited for room. Not dispatching
+			// it is the same policy as for one arriving after the drain starts.
 			return true, w.drain()
 		}
 

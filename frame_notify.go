@@ -23,6 +23,12 @@ func (w *worker) processNotify(streamID, frameID uint64, messages Messages) {
 		w.owed.Add(-1)
 	}()
 
+	// Not dispatching it is the same policy as for a NOTIFY that arrives after the
+	// drain starts. If the connection ended, there is nobody to answer.
+	if !w.acquireSlot() {
+		return
+	}
+
 	// Released once the handler has returned and its ACK is with the writer, which
 	// has a handler wait if the peer doesn't read what it is sent.
 	defer w.releaseSlot()
