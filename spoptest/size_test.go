@@ -82,7 +82,7 @@ func TestClientMaxFrameSize(t *testing.T) {
 			}()
 
 			c := NewClient(conn, tc.options...)
-			require.ErrorIs(t, c.Hello(), tc.hello)
+			require.ErrorIs(t, c.Hello(t.Context()), tc.hello)
 
 			if tc.hello != nil {
 				return
@@ -92,7 +92,7 @@ func TestClientMaxFrameSize(t *testing.T) {
 
 			messages.Add("echo").Args.Add("v", strings.Repeat("a", tc.argument))
 
-			_, err := c.Send(1, 1, messages)
+			_, err := c.Send(t.Context(), 1, 1, messages)
 			assert.ErrorIs(t, err, tc.expected)
 		})
 	}
