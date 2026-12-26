@@ -157,7 +157,10 @@ func TestAgentTrackRefusesOnceDraining(t *testing.T) {
 	client, server := net.Pipe()
 	defer client.Close()
 
-	assert.False(t, a.track(transport.NewConn(server)))
+	served := false
+
+	assert.False(t, a.track(transport.NewConn(server), func() { served = true }))
+	assert.False(t, served)
 }
 
 func TestAgentShutdownWithClosedConnection(t *testing.T) {
@@ -174,15 +177,8 @@ func TestAgentShutdownWithClosedConnection(t *testing.T) {
 	a := NewAgent(noopHandler, WithLogger(log.Logger()))
 	c := transport.NewConn(conn)
 
-	require.True(t, a.track(c))
+	require.True(t, a.track(c, func() { <-a.done }))
 	require.NoError(t, conn.Close())
-
-	// Shutdown closes done while it lists the connections, and forget waits for that
-	// list to be made. So the closed connection is always in it.
-	go func() {
-		<-a.done
-		a.forget(c)
-	}()
 
 	require.NoError(t, a.Shutdown(t.Context()))
 	assert.Empty(t, log.Lines())
@@ -200,6 +196,66 @@ func TestAgentShutdownIsIdempotent(t *testing.T) {
 	require.NoError(t, a.Shutdown(context.Background()))
 
 	require.NoError(t, a.Shutdown(context.Background()))
+}
+
+func TestAgentShutdownTwice(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     time.Duration
+		expected error
+	}{
+		{"ShouldWaitForDrainInSecondCall", 5 * time.Second, nil},
+		{"ShouldCloseConnectionsWhenSecondCallExpires", 50 * time.Millisecond, context.DeadlineExceeded},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			entered := make(chan struct{}, 1)
+			release := make(chan struct{})
+
+			a := NewAgent(func(ctx context.Context, _ *Request) error {
+				entered <- struct{}{}
+
+				select {
+				case <-release:
+				case <-ctx.Done():
+				}
+
+				return nil
+			}, WithLogger(slog.New(slog.DiscardHandler)))
+
+			addr, _ := serveOnAnEphemeralPort(t, a)
+
+			conn, _ := dialAndHandshake(t, addr)
+			sendNotify(t, conn)
+
+			<-entered
+
+			first := make(chan error, 1)
+			go func() { first <- a.Shutdown(t.Context()) }()
+
+			<-a.done
+
+			ctx, cancel := context.WithTimeout(t.Context(), tc.have)
+			defer cancel()
+
+			second := make(chan error, 1)
+			go func() { second <- a.Shutdown(ctx) }()
+
+			if tc.expected == nil {
+				select {
+				case err := <-second:
+					require.FailNow(t, "the second Shutdown did not wait for the drain", "it returned %v", err)
+				case <-time.After(100 * time.Millisecond):
+				}
+
+				close(release)
+			}
+
+			assert.ErrorIs(t, <-second, tc.expected)
+			assert.NoError(t, <-first)
+		})
+	}
 }
 
 func TestAgentServeAfterShutdown(t *testing.T) {

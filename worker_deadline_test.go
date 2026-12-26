@@ -94,6 +94,28 @@ func TestWorkerIdleTimeoutStartsOverWithActivity(t *testing.T) {
 	}
 }
 
+func TestWorkerHandshakeThatLosesToItsTimeoutDisconnects(t *testing.T) {
+	client, w := newObservedWorker(t)
+	reader := bufio.NewReader(client)
+
+	w.handshakeExpired()
+
+	dispatched := make(chan error, 1)
+
+	go func() {
+		done, err := w.dispatch(haproxyHello(t))
+
+		assert.True(t, done)
+
+		dispatched <- err
+	}()
+
+	assert.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
+	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeTimeout)
+
+	require.ErrorIs(t, <-dispatched, os.ErrDeadlineExceeded)
+}
+
 func TestWorkerHandshakeTimeoutDoesNotOutliveTheHandshake(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		conn := startWorkerTimeouts(t, timeouts{Handshake: 50 * time.Millisecond})
