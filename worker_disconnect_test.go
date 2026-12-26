@@ -174,7 +174,7 @@ func assertAgentDisconnect(t *testing.T, actual agentFrame, expected uint32) {
 
 	code, ok := actual.kv.Get("status-code")
 	assert.True(t, ok, "the AGENT-DISCONNECT carried no status-code")
-	assert.Equal(t, expected, code)
+	assert.Equal(t, expected, code.Any())
 
 	_, ok = actual.kv.Get("message")
 	assert.True(t, ok, "the AGENT-DISCONNECT carried no message")

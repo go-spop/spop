@@ -110,7 +110,7 @@ func TestResponseError(t *testing.T) {
 	forEachVersion(t, func(t *testing.T, version string) {
 		s := startAgent(t, func(_ context.Context, req *spop.Request) error {
 			if _, ok := req.Messages.Get("check-response"); ok {
-				req.Actions = append(req.Actions, spop.NewSetVar(spop.ScopeTransaction, "echo", struct{}{}))
+				req.Actions = append(req.Actions, spop.Action{Type: 0x7f, Scope: spop.ScopeTransaction, Name: "echo"})
 
 				return nil
 			}
@@ -194,9 +194,9 @@ func TestErrorHandler(t *testing.T) {
 		{"ShouldAddToErrorVariable", []spop.Action{spop.NewSetVar(spop.ScopeTransaction, "echo", "a")}, "355", "a"},
 		{"ShouldChangeErrorVariable", []spop.Action{spop.NewSetVar(spop.ScopeTransaction, "error", int64(1000))}, "1000", ""},
 		{"ShouldKeepErrorVariableWhenTooBig", []spop.Action{spop.NewSetVar(spop.ScopeTransaction, "echo", strings.Repeat("a", 17000))}, "355", ""},
-		{"ShouldKeepErrorVariableWhenUnsupported", []spop.Action{spop.NewSetVar(spop.ScopeTransaction, "echo", struct{}{})}, "355", ""},
+		{"ShouldKeepErrorVariableWhenUnsupported", []spop.Action{{Type: 0x7f, Scope: spop.ScopeTransaction, Name: "echo"}}, "355", ""},
 		{"ShouldKeepErrorVariableWhenUnset", []spop.Action{spop.NewUnsetVar(spop.ScopeTransaction, "error"), spop.NewSetVar(spop.ScopeTransaction, "echo", "a")}, "355", "a"},
-		{"ShouldKeepErrorVariableWhenNil", []spop.Action{spop.NewSetVar(spop.ScopeTransaction, "error", nil), spop.NewSetVar(spop.ScopeTransaction, "echo", "a")}, "355", "a"},
+		{"ShouldKeepErrorVariableWhenNil", []spop.Action{spop.NewSetVar(spop.ScopeTransaction, "error", spop.Value{}), spop.NewSetVar(spop.ScopeTransaction, "echo", "a")}, "355", "a"},
 	}
 
 	forEachVersion(t, func(t *testing.T, version string) {
@@ -242,7 +242,7 @@ func TestValuesFromAgent(t *testing.T) {
 
 			if _, ok := req.Messages.Get("check-request"); ok {
 				req.Actions.SetVar(spop.ScopeTransaction, "echo", "before")
-				req.Actions = append(req.Actions, spop.NewSetVar(spop.ScopeTransaction, "echo", <-values))
+				req.Actions = append(req.Actions, spop.NewSetVar(spop.ScopeTransaction, "echo", frametest.Value(<-values)))
 			}
 
 			return nil
@@ -274,7 +274,7 @@ func TestValuesFromHAProxy(t *testing.T) {
 
 			actual = map[string]any{}
 			for name, value := range m.Args.All() {
-				actual[name] = value
+				actual[name] = value.Any()
 			}
 
 			req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
@@ -550,7 +550,7 @@ func answerCounting(t *testing.T, waiting *atomic.Int32) func(context.Context, *
 			waiting.Add(1)
 			time.Sleep(500 * time.Millisecond)
 		case "unsupported":
-			req.Actions = append(req.Actions, spop.NewSetVar(spop.ScopeTransaction, "echo", struct{}{}))
+			req.Actions = append(req.Actions, spop.Action{Type: 0x7f, Scope: spop.ScopeTransaction, Name: "echo"})
 		case "big":
 			req.Actions.SetVar(spop.ScopeTransaction, "echo", strings.Repeat("a", 17000))
 		case "failed":

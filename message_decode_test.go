@@ -28,16 +28,16 @@ func TestDecode(t *testing.T) {
 
 	v, ok := m.Args.Get("Bar")
 	assert.True(t, ok)
-	assert.Equal(t, []byte{0x10, 0x20, 0x30}, v)
+	assert.Equal(t, []byte{0x10, 0x20, 0x30}, v.Any())
 
 	v, ok = m.Args.Get("Vals")
 	assert.True(t, ok)
-	assert.Equal(t, "Baz", v)
+	assert.Equal(t, "Baz", v.Any())
 
 	m = (*actual)[1]
 	assert.Equal(t, "UI", m.Name)
 
 	v, ok = m.Args.Get("Fee")
 	assert.True(t, ok)
-	assert.Equal(t, int32(10), v)
+	assert.Equal(t, int32(10), v.Any())
 }

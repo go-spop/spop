@@ -42,9 +42,9 @@ func TestClientSend(t *testing.T) {
 				}
 
 				cookie, _ := m.Args.Get("cookie")
-				assert.Equal(t, "session=1", cookie)
+				assert.Equal(t, "session=1", cookie.Any())
 
-				req.Actions = append(req.Actions, spop.NewSetVar(spop.ScopeTransaction, "user", tc.have))
+				req.Actions = append(req.Actions, spop.NewSetVar(spop.ScopeTransaction, "user", frametest.Value(tc.have)))
 				req.Actions.UnsetVar(spop.ScopeSession, "old")
 
 				return nil

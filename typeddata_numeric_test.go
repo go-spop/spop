@@ -34,14 +34,12 @@ func TestEncodeNumericRoundTrip(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			buf, n, err := encodeTypedData(tc.have, make([]byte, 0))
-			require.NoError(t, err)
-			assert.Equal(t, len(buf), n)
+			buf := appendTypedData(nil, value(tc.have))
 
-			actual, read, err := decodeTypedData(buf)
+			actual, n, err := decodeTypedData(buf)
 			require.NoError(t, err)
-			assert.Equal(t, tc.expected, actual)
-			assert.Equal(t, n, read)
+			assert.Equal(t, value(tc.expected), actual)
+			assert.Equal(t, len(buf), n)
 		})
 	}
 }

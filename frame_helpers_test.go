@@ -5,12 +5,15 @@
 package spop
 
 import (
+	"fmt"
+	"net/netip"
+
 	"github.com/go-spop/spop/internal/frame"
 )
 
-func addItem(f *frame.Frame, name string, value any) {
+func addItem(f *frame.Frame, name string, v any) {
 	item := NewKV()
-	item.Add(name, value)
+	item.Add(name, value(v))
 
 	payload, err := item.AppendBinary(f.Payload)
 	if err != nil {
@@ -33,4 +36,35 @@ func setMessages(f *frame.Frame, messages *Messages) {
 	}
 
 	f.Payload = payload
+}
+
+func value(v any) Value {
+	switch v := v.(type) {
+	case nil:
+		return Value{}
+	case Value:
+		return v
+	case bool:
+		return ValueOf(v)
+	case int:
+		return ValueOf(v)
+	case int32:
+		return ValueOf(v)
+	case int64:
+		return ValueOf(v)
+	case uint:
+		return ValueOf(v)
+	case uint32:
+		return ValueOf(v)
+	case uint64:
+		return ValueOf(v)
+	case string:
+		return ValueOf(v)
+	case []byte:
+		return ValueOf(v)
+	case netip.Addr:
+		return ValueOf(v)
+	default:
+		panic(fmt.Sprintf("%T can't be a value", v))
+	}
 }

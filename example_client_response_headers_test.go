@@ -155,7 +155,7 @@ func Example_clientResponseHeaders() {
 	}
 
 	for _, a := range actions {
-		data, ok := a.Value.([]byte)
+		data, ok := a.Value.Binary()
 		if !ok {
 			fmt.Println(a.Name, a.Value)
 

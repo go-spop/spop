@@ -124,7 +124,7 @@ func TestWorkerHandshakeAcceptsAnnouncedVersion(t *testing.T) {
 
 			version, ok := actual.kv.Get("version")
 			assert.True(t, ok)
-			assert.Equal(t, "2.0", version)
+			assert.Equal(t, "2.0", version.Any())
 		})
 	}
 }
@@ -153,7 +153,7 @@ func TestWorkerHandshakeAnnouncesTheLowerFrameSize(t *testing.T) {
 
 			size, ok := actual.kv.Get("max-frame-size")
 			assert.True(t, ok)
-			assert.Equal(t, tc.expected, size)
+			assert.Equal(t, tc.expected, size.Any())
 		})
 	}
 }

@@ -55,10 +55,5 @@ func (a *Action) AppendBinary(buf []byte) ([]byte, error) {
 		return buf, nil
 	}
 
-	buf, _, err := encodeTypedData(a.Value, buf)
-	if err != nil {
-		return nil, err
-	}
-
-	return buf, nil
+	return appendTypedData(buf, a.Value), nil
 }

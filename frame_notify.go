@@ -87,7 +87,7 @@ func (w *worker) answer(id notify, req *Request) error {
 		// The variable goes first, so that the handler can give it another value, but
 		// not unset it.
 		req.Actions = slices.DeleteFunc(req.Actions, func(a Action) bool {
-			return a.Scope == ScopeTransaction && a.Name == w.errorVariable && (a.Type == ActionUnsetVar || a.Value == nil)
+			return a.Scope == ScopeTransaction && a.Name == w.errorVariable && (a.Type == ActionUnsetVar || a.Value.IsNull())
 		})
 
 		if err = w.sendAck(id, append(failed, req.Actions...)); !errors.Is(err, errUnsendable) {

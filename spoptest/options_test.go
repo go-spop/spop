@@ -53,7 +53,7 @@ func TestOptions(t *testing.T) {
 
 			actual := map[string]any{}
 			for name, value := range list.All() {
-				actual[name] = value
+				actual[name] = value.Any()
 			}
 
 			assert.Equal(t, tc.expected, actual)

@@ -26,7 +26,7 @@ func TestMessagesEncode(t *testing.T) {
 			func(m *Messages) {
 				kv := m.Add("auth").Args
 				kv.Add("ip", netip.MustParseAddr("192.0.2.1"))
-				kv.Add("cookie", nil)
+				kv.Add("cookie", Value{})
 				kv.Add("ssl", true)
 			},
 			"\x04auth\x03\x02ip\x06\xc0\x00\x02\x01\x06cookie\x00\x03ssl\x11",
@@ -62,20 +62,14 @@ func TestMessagesEncodeErrors(t *testing.T) {
 	kv := messages.Add("auth").Args
 
 	for i := range 255 {
-		kv.Add(strconv.Itoa(i), nil)
+		kv.Add(strconv.Itoa(i), Value{})
 	}
 
 	_, err := messages.AppendBinary(nil)
 	require.NoError(t, err)
 
-	kv.Add("255", nil)
+	kv.Add("255", Value{})
 
 	_, err = messages.AppendBinary(nil)
 	require.ErrorIs(t, err, ErrTooManyArguments)
-
-	messages = NewMessages()
-	messages.Add("auth").Args.Add("arg", struct{}{})
-
-	_, err = messages.AppendBinary(nil)
-	require.Error(t, err)
 }

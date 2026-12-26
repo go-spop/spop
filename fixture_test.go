@@ -33,13 +33,13 @@ func TestHAProxyFixtures(t *testing.T) {
 			assert.False(t, healthcheck)
 
 			size, _ := list.Get("max-frame-size")
-			assert.Equal(t, uint32(16380), size)
+			assert.Equal(t, uint32(16380), size.Any())
 
 			engine, _ := list.Get("engine-id")
-			assert.Len(t, engine, 36)
+			assert.Len(t, engine.Any(), 36)
 
 			version, _ := list.Get("supported-versions")
-			assert.Equal(t, "2.0", version)
+			assert.Equal(t, "2.0", version.Any())
 		}},
 		{"ShouldReadHealthCheck", "hello-healthcheck.bin", func(t *testing.T, f *frame.Frame) {
 			assert.Equal(t, frame.TypeHAProxyHello, f.Type)
@@ -47,7 +47,7 @@ func TestHAProxyFixtures(t *testing.T) {
 			list := listOf(t, f)
 
 			healthcheck, _ := list.Get("healthcheck")
-			assert.Equal(t, true, healthcheck)
+			assert.Equal(t, true, healthcheck.Any())
 
 			_, engine := list.Get("engine-id")
 			assert.False(t, engine)
@@ -57,17 +57,19 @@ func TestHAProxyFixtures(t *testing.T) {
 			require.True(t, ok)
 
 			path, _ := m.Args.Get("path")
-			assert.Equal(t, "/private?a=b", path)
+			assert.Equal(t, "/private?a=b", path.Any())
 
 			src, _ := m.Args.Get("src")
-			assert.Equal(t, netip.MustParseAddr("127.0.0.1"), src)
+			assert.Equal(t, netip.MustParseAddr("127.0.0.1"), src.Any())
 
 			absent, ok := m.Args.Get("absent")
 			assert.True(t, ok)
-			assert.Nil(t, absent)
+			assert.True(t, absent.IsNull())
 
-			data, _ := m.Args.Get("headers")
-			list, err := headers.Parse(data.([]byte))
+			data, err := m.Args.GetAs[[]byte]("headers")
+			require.NoError(t, err)
+
+			list, err := headers.Parse(data)
 			require.NoError(t, err)
 			assert.Equal(t, "session=john", list.Get("Cookie"))
 		}},
@@ -76,10 +78,12 @@ func TestHAProxyFixtures(t *testing.T) {
 			require.True(t, ok)
 
 			status, _ := m.Args.Get("status")
-			assert.Equal(t, int64(200), status)
+			assert.Equal(t, int64(200), status.Any())
 
-			data, _ := m.Args.Get("headers")
-			list, err := headers.Parse(data.([]byte))
+			data, err := m.Args.GetAs[[]byte]("headers")
+			require.NoError(t, err)
+
+			list, err := headers.Parse(data)
 			require.NoError(t, err)
 			assert.Equal(t, "secret", list.Get("X-Internal"))
 		}},
@@ -89,10 +93,10 @@ func TestHAProxyFixtures(t *testing.T) {
 			list := listOf(t, f)
 
 			code, _ := list.Get("status-code")
-			assert.Equal(t, uint32(8), code)
+			assert.Equal(t, uint32(8), code.Any())
 
 			message, _ := list.Get("message")
-			assert.Equal(t, "unsupported version", message)
+			assert.Equal(t, "unsupported version", message.Any())
 		}},
 	}
 

@@ -38,16 +38,18 @@ type negotiated struct {
 // input, not a value to convert.
 func checkHello(list *KV) error {
 	return errors.Join(
-		optional[bool](list, helloKeyHealthcheck),
-		optional[uint32](list, helloKeyMaxFrameSize),
-		optional[string](list, helloKeyEngineID),
+		optional(list, helloKeyHealthcheck, KindBool),
+		optional(list, helloKeyMaxFrameSize, KindUint32),
+		optional(list, helloKeyEngineID, KindString),
 	)
 }
 
-// optional returns an error if the item called key is there, but is no T.
-func optional[T Decoded](list *KV, key string) error {
-	if _, err := list.GetAs[T](key); !errors.Is(err, ErrNotFound) {
-		return err
+// optional returns an error if the item called key is there, but has another type
+// than kind. GetAs is not strict enough for this: it takes any integer that fits.
+func optional(list *KV, key string, kind Kind) error {
+	value, found := list.Get(key)
+	if found && value.Kind() != kind {
+		return fmt.Errorf("%w: %q is %s, not %s", ErrType, key, value.Kind(), kind)
 	}
 
 	return nil

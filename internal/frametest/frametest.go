@@ -5,15 +5,18 @@
 package frametest
 
 import (
+	"fmt"
+	"net/netip"
+
 	"github.com/go-spop/spop"
 	"github.com/go-spop/spop/internal/frame"
 )
 
 // Add appends an item to the KV-LIST that is the payload of a HELLO or a DISCONNECT.
-// It panics if the value can't be encoded.
+// The value is what Value takes.
 func Add(f *frame.Frame, name string, value any) {
 	item := spop.NewKV()
-	item.Add(name, value)
+	item.Add(name, Value(value))
 
 	payload, err := item.AppendBinary(f.Payload)
 	if err != nil {
@@ -64,4 +67,37 @@ func Messages(f *frame.Frame) (*spop.Messages, error) {
 	messages := spop.NewMessages()
 
 	return messages, messages.UnmarshalBinary(f.Payload)
+}
+
+// Value returns v as a spop.Value, for a test that has values of several types in one
+// table. Nil is NULL. It panics if v has a type that spop.ValueOf doesn't take.
+func Value(v any) spop.Value {
+	switch v := v.(type) {
+	case nil:
+		return spop.Value{}
+	case spop.Value:
+		return v
+	case bool:
+		return spop.ValueOf(v)
+	case int:
+		return spop.ValueOf(v)
+	case int32:
+		return spop.ValueOf(v)
+	case int64:
+		return spop.ValueOf(v)
+	case uint:
+		return spop.ValueOf(v)
+	case uint32:
+		return spop.ValueOf(v)
+	case uint64:
+		return spop.ValueOf(v)
+	case string:
+		return spop.ValueOf(v)
+	case []byte:
+		return spop.ValueOf(v)
+	case netip.Addr:
+		return spop.ValueOf(v)
+	default:
+		panic(fmt.Sprintf("%T can't be a value", v))
+	}
 }

@@ -24,7 +24,7 @@ import (
 
 func TestWorkerFailedRequest(t *testing.T) {
 	tooBig := NewSetVar(ScopeTransaction, "url", strings.Repeat("a", 16384))
-	unsupported := NewSetVar(ScopeTransaction, "url", struct{}{})
+	unknown := Action{Type: 0x7f, Scope: ScopeTransaction, Name: "url"}
 	small := NewSetVar(ScopeTransaction, "status", int64(500))
 	errHandler := errors.New("no such user")
 
@@ -43,15 +43,15 @@ func TestWorkerFailedRequest(t *testing.T) {
 		{"ShouldSetErrorVariable", small, errHandler, nil, Actions{failed}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`}},
 		{"ShouldEscapeErrorInLog", small, errors.New("a\nb"), nil, Actions{failed}, []string{`level=ERROR msg="request failed" remote=pipe error="a\nb"`}},
 		{"ShouldSetErrorVariableWhenTooBig", tooBig, nil, nil, Actions{failedTooBig}, []string{`level=ERROR msg="request failed" remote=pipe error="the answer can't be sent: frame is too big`}},
-		{"ShouldSetErrorVariableWhenUnsupported", unsupported, nil, nil, Actions{failed}, []string{`level=ERROR msg="request failed" remote=pipe error="the answer can't be sent: type not supported`}},
+		{"ShouldSetErrorVariableWhenActionIsUnknown", unknown, nil, nil, Actions{failed}, []string{`level=ERROR msg="request failed" remote=pipe error="the answer can't be sent: unexpected action type`}},
 		{"ShouldAddErrorHandler", small, errHandler, []Action{small}, Actions{failed, small}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`}},
 		{"ShouldAddErrorHandlerWhenTooBig", tooBig, nil, []Action{small}, Actions{failedTooBig, small}, []string{`level=ERROR msg="request failed" remote=pipe error="the answer can't be sent: frame is too big`}},
 		{"ShouldLetErrorHandlerChangeValue", small, errHandler, []Action{other}, Actions{failed, other}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`}},
 		{"ShouldKeepErrorVariableWhenErrorHandlerUnsets", small, errHandler, []Action{NewUnsetVar(ScopeTransaction, "error"), small}, Actions{failed, small}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`}},
-		{"ShouldKeepErrorVariableWhenErrorHandlerSetsNil", small, errHandler, []Action{small, NewSetVar(ScopeTransaction, "error", nil)}, Actions{failed, small}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`}},
+		{"ShouldKeepErrorVariableWhenErrorHandlerSetsNil", small, errHandler, []Action{small, NewSetVar(ScopeTransaction, "error", Value{})}, Actions{failed, small}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`}},
 		{"ShouldLetErrorHandlerUnsetOthers", small, errHandler, []Action{NewUnsetVar(ScopeSession, "error"), NewUnsetVar(ScopeTransaction, "status")}, Actions{failed, NewUnsetVar(ScopeSession, "error"), NewUnsetVar(ScopeTransaction, "status")}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`}},
 		{"ShouldKeepErrorVariableWhenErrorHandlerIsTooBig", small, errHandler, []Action{tooBig}, Actions{failed}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`, `level=ERROR msg="the answer of the error handler was dropped" remote=pipe error="the answer can't be sent: frame is too big`}},
-		{"ShouldKeepErrorVariableWhenErrorHandlerIsUnsupported", small, errHandler, []Action{unsupported}, Actions{failed}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`, `level=ERROR msg="the answer of the error handler was dropped" remote=pipe error="the answer can't be sent: type not supported`}},
+		{"ShouldKeepErrorVariableWhenErrorHandlerActionIsUnknown", small, errHandler, []Action{unknown}, Actions{failed}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`, `level=ERROR msg="the answer of the error handler was dropped" remote=pipe error="the answer can't be sent: unexpected action type`}},
 	}
 
 	for _, tc := range testCases {

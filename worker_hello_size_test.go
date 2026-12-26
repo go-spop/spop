@@ -37,7 +37,7 @@ func TestWorkerHandshakeChecksHelloSize(t *testing.T) {
 			assert.Equal(t, tc.expected, actual.frameType)
 
 			code, _ := actual.kv.Get("status-code")
-			assert.Equal(t, tc.code, code)
+			assert.Equal(t, tc.code, code.Any())
 		})
 	}
 }
