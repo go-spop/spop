@@ -7,6 +7,7 @@ package agent
 import (
 	"bufio"
 	"context"
+	"log/slog"
 	"net"
 	"os"
 	"testing"
@@ -16,7 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/request"
 )
 
@@ -24,7 +24,7 @@ func TestAgentMaxInFlightReachesTheWorker(t *testing.T) {
 	entered := make(chan struct{}, 2)
 	release := make(chan struct{})
 
-	a := New(blockingHandler(entered, release), logger.NewNop(), WithMaxInFlight(1))
+	a := New(blockingHandler(entered, release), WithLogger(slog.New(slog.DiscardHandler)), WithMaxInFlight(1))
 	shutdownOnCleanup(t, a)
 
 	addr, _ := serveOnAnEphemeralPort(t, a)
@@ -50,7 +50,7 @@ func TestAgentMaxInFlightReachesTheWorker(t *testing.T) {
 }
 
 func TestAgentMaxConnectionsServesOneAtATime(t *testing.T) {
-	a := New(noopHandler, logger.NewNop(), WithMaxConnections(1))
+	a := New(noopHandler, WithLogger(slog.New(slog.DiscardHandler)), WithMaxConnections(1))
 	shutdownOnCleanup(t, a)
 
 	addr, _ := serveOnAnEphemeralPort(t, a)
@@ -67,7 +67,7 @@ func TestAgentMaxConnectionsServesOneAtATime(t *testing.T) {
 }
 
 func TestAgentShutdownWakesServeWaitingForAConnectionSlot(t *testing.T) {
-	a := New(noopHandler, logger.NewNop(), WithMaxConnections(1))
+	a := New(noopHandler, WithLogger(slog.New(slog.DiscardHandler)), WithMaxConnections(1))
 	shutdownOnCleanup(t, a)
 
 	addr, served := serveOnAnEphemeralPort(t, a)
@@ -92,7 +92,7 @@ func TestAgentShutdownWakesServeWaitingForAConnectionSlot(t *testing.T) {
 }
 
 func TestAgentMaxConnectionsZeroAcceptsWithoutLimit(t *testing.T) {
-	a := New(noopHandler, logger.NewNop())
+	a := New(noopHandler, WithLogger(slog.New(slog.DiscardHandler)))
 	shutdownOnCleanup(t, a)
 
 	addr, _ := serveOnAnEphemeralPort(t, a)

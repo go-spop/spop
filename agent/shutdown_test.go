@@ -8,10 +8,9 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
-	"fmt"
 	"io"
+	"log/slog"
 	"net"
-	"sync"
 	"testing"
 	"time"
 
@@ -19,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
-	"github.com/go-spop/spop/logger"
+	"github.com/go-spop/spop/internal/logtest"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 )
@@ -33,7 +32,7 @@ func TestAgentShutdownDrainsAnInFlightHandler(t *testing.T) {
 		<-release
 
 		return nil
-	}, logger.NewNop())
+	}, WithLogger(slog.New(slog.DiscardHandler)))
 
 	addr, served := serveOnAnEphemeralPort(t, a)
 
@@ -89,7 +88,7 @@ func TestAgentShutdownCancelsHandlersWhenTheGracePeriodExpires(t *testing.T) {
 		close(cancelled)
 
 		return nil
-	}, logger.NewNop())
+	}, WithLogger(slog.New(slog.DiscardHandler)))
 
 	addr, _ := serveOnAnEphemeralPort(t, a)
 
@@ -125,7 +124,7 @@ func TestAgentShutdownDoesNotWaitForAHandlerThatIgnoresItsContext(t *testing.T) 
 		<-release
 
 		return nil
-	}, logger.NewNop())
+	}, WithLogger(slog.New(slog.DiscardHandler)))
 
 	addr, _ := serveOnAnEphemeralPort(t, a)
 
@@ -145,7 +144,7 @@ func TestAgentShutdownDoesNotWaitForAHandlerThatIgnoresItsContext(t *testing.T) 
 }
 
 func TestAgentTrackRefusesOnceDraining(t *testing.T) {
-	a := New(noopHandler, logger.NewNop())
+	a := New(noopHandler, WithLogger(slog.New(slog.DiscardHandler)))
 
 	require.NoError(t, a.Shutdown(context.Background()))
 
@@ -164,8 +163,9 @@ func TestAgentShutdownWithClosedConnection(t *testing.T) {
 	conn, err := net.Dial("tcp", listener.Addr().String())
 	require.NoError(t, err)
 
-	log := &recordingLogger{}
-	a := New(noopHandler, log)
+	var log logtest.Recorder
+
+	a := New(noopHandler, WithLogger(log.Logger()))
 	c := transport.NewConn(conn)
 
 	require.True(t, a.track(c))
@@ -179,17 +179,17 @@ func TestAgentShutdownWithClosedConnection(t *testing.T) {
 	}()
 
 	require.NoError(t, a.Shutdown(t.Context()))
-	assert.Empty(t, log.all())
+	assert.Empty(t, log.Lines())
 }
 
 func TestAgentShutdownWithNoConnections(t *testing.T) {
-	a := New(noopHandler, logger.NewNop())
+	a := New(noopHandler, WithLogger(slog.New(slog.DiscardHandler)))
 
 	require.NoError(t, a.Shutdown(context.Background()))
 }
 
 func TestAgentShutdownIsIdempotent(t *testing.T) {
-	a := New(noopHandler, logger.NewNop())
+	a := New(noopHandler, WithLogger(slog.New(slog.DiscardHandler)))
 
 	require.NoError(t, a.Shutdown(context.Background()))
 
@@ -197,7 +197,7 @@ func TestAgentShutdownIsIdempotent(t *testing.T) {
 }
 
 func TestAgentServeAfterShutdown(t *testing.T) {
-	a := New(noopHandler, logger.NewNop())
+	a := New(noopHandler, WithLogger(slog.New(slog.DiscardHandler)))
 
 	require.NoError(t, a.Shutdown(context.Background()))
 
@@ -276,23 +276,4 @@ func sendNotify(t *testing.T, conn net.Conn) {
 
 	_, err := notify.Encode(conn)
 	require.NoError(t, err)
-}
-
-type recordingLogger struct {
-	mu    sync.Mutex
-	lines []string
-}
-
-func (l *recordingLogger) Errorf(format string, args ...any) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	l.lines = append(l.lines, fmt.Sprintf(format, args...))
-}
-
-func (l *recordingLogger) all() []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	return append([]string(nil), l.lines...)
 }

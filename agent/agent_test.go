@@ -6,12 +6,12 @@ package agent
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/worker"
 )
@@ -46,7 +46,7 @@ func TestNewTimeouts(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actual := New(noopHandler, logger.NewNop(), tc.have...)
+			actual := New(noopHandler, tc.have...)
 
 			assert.Equal(t, tc.expected, actual.timeouts)
 		})
@@ -66,7 +66,7 @@ func TestNewMaxInFlight(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actual := New(noopHandler, logger.NewNop(), tc.have...)
+			actual := New(noopHandler, tc.have...)
 
 			assert.Equal(t, tc.expected, actual.maxInFlight)
 		})
@@ -86,7 +86,7 @@ func TestNewMaxConnections(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actual := New(noopHandler, logger.NewNop(), tc.have...)
+			actual := New(noopHandler, tc.have...)
 
 			assert.Equal(t, tc.expected, actual.maxConnections)
 			assert.Equal(t, tc.expected, cap(actual.connSlots))
@@ -96,3 +96,23 @@ func TestNewMaxConnections(t *testing.T) {
 }
 
 func noopHandler(context.Context, *request.Request) error { return nil }
+
+func TestNewLogger(t *testing.T) {
+	logger := slog.New(slog.DiscardHandler)
+
+	testCases := []struct {
+		name     string
+		have     []Option
+		expected *slog.Logger
+	}{
+		{"ShouldUseDefault", nil, slog.Default()},
+		{"ShouldUseDefaultForNil", []Option{WithLogger(nil)}, slog.Default()},
+		{"ShouldUseOption", []Option{WithLogger(logger)}, logger},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Same(t, tc.expected, New(noopHandler, tc.have...).log())
+		})
+	}
+}

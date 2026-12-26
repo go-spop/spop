@@ -7,6 +7,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"syscall"
 	"testing"
@@ -14,8 +15,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-
-	"github.com/go-spop/spop/logger"
 )
 
 func TestAgentServeRetriesTransientAcceptErrors(t *testing.T) {
@@ -51,7 +50,7 @@ func TestAgentServeRetriesTransientAcceptErrors(t *testing.T) {
 					return nil, err
 				}}
 
-				a := New(noopHandler, logger.NewNop())
+				a := New(noopHandler, WithLogger(slog.New(slog.DiscardHandler)))
 
 				served := make(chan error, 1)
 				go func() { served <- a.Serve(l) }()
@@ -91,7 +90,7 @@ func TestAgentServeReturnsAnErrorItCannotClassify(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			l := &fakeListener{accept: func(int64) (net.Conn, error) { return nil, tc.have }}
 
-			a := New(noopHandler, logger.NewNop())
+			a := New(noopHandler, WithLogger(slog.New(slog.DiscardHandler)))
 
 			require.ErrorIs(t, a.Serve(l), tc.have)
 		})

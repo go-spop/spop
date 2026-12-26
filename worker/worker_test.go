@@ -7,6 +7,7 @@ package worker
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"sync"
 	"testing"
@@ -17,7 +18,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/client"
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 )
@@ -34,7 +34,7 @@ func TestWorker(t *testing.T) {
 		go func() {
 			Handle(transport.NewConn(server), Config{
 				Handler: m.Handle,
-				Logger:  logger.NewNop(),
+				Logger:  slog.New(slog.DiscardHandler),
 			})
 			m.Finish()
 		}()
@@ -63,13 +63,13 @@ func TestWorkerConcurrent(t *testing.T) {
 	go func() {
 		Handle(transport.NewConn(server), Config{
 			Handler: m.Handle,
-			Logger:  logger.NewNop(),
+			Logger:  slog.New(slog.DiscardHandler),
 		})
 	}()
 	go func() {
 		Handle(transport.NewConn(server2), Config{
 			Handler: m.Handle,
-			Logger:  logger.NewNop(),
+			Logger:  slog.New(slog.DiscardHandler),
 		})
 	}()
 
@@ -120,7 +120,7 @@ func BenchmarkWorker(b *testing.B) {
 	go func() {
 		Handle(transport.NewConn(server), Config{
 			Handler: m.Handle,
-			Logger:  logger.NewNop(),
+			Logger:  slog.New(slog.DiscardHandler),
 		})
 		m.Finish()
 	}()

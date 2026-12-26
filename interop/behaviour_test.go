@@ -422,7 +422,7 @@ func TestHealthCheck(t *testing.T) {
 
 		assert.Contains(t, h.logs(t), "SPOA server is ok")
 		assert.Equal(t, http.StatusOK, h.get(t, "/", nil).StatusCode)
-		assert.Empty(t, s.log.all())
+		assert.Empty(t, s.log.Lines())
 	})
 }
 
@@ -457,7 +457,7 @@ func TestShutdown(t *testing.T) {
 
 		require.NoError(t, s.Shutdown(ctx))
 		assert.Equal(t, http.StatusOK, <-status)
-		assert.Empty(t, s.log.all())
+		assert.Empty(t, s.log.Lines())
 	})
 }
 
@@ -478,7 +478,7 @@ func TestHAProxyStop(t *testing.T) {
 
 		// Section 3.2.2: HAPROXY-DISCONNECT is "Sent by HAProxy when it want to close the connection".
 		assert.Equal(t, !atLeast(version, "3.1"), last(t, s.conn.received()[0]) == frame.TypeHAProxyDisconnect)
-		assert.Empty(t, s.log.all())
+		assert.Empty(t, s.log.Lines())
 	})
 }
 

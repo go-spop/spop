@@ -28,7 +28,7 @@ func main() {
 		panic(err)
 	}
 
-	panic(agent.New(%s, logger.NewDefaultLog()).Serve(listener))
+	panic(agent.New(%s).Serve(listener))
 }
 `
 )
