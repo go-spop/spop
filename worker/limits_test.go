@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -21,40 +22,42 @@ import (
 )
 
 func TestWorkerMaxInFlightBlocksTheNextNotify(t *testing.T) {
-	entered := make(chan struct{}, 3)
-	release := make(chan struct{}, 3)
+	synctest.Test(t, func(t *testing.T) {
+		entered := make(chan struct{}, 3)
+		release := make(chan struct{}, 3)
 
-	client, _, _ := startWorkerLimited(t, 2, func(context.Context, *request.Request) {
-		entered <- struct{}{}
+		client, _, _ := startWorkerLimited(t, 2, func(context.Context, *request.Request) {
+			entered <- struct{}{}
 
-		<-release
+			<-release
+		})
+
+		reader := completeDefaultHandshake(t, client)
+
+		writeNotify(t, client, 1, 1)
+		writeNotify(t, client, 2, 2)
+
+		awaitEntries(t, entered, 2)
+
+		writeNotify(t, client, 3, 3)
+
+		assertNoEntry(t, entered)
+
+		release <- struct{}{}
+
+		assertNoEntry(t, entered)
+
+		readAck(t, reader)
+
+		awaitEntries(t, entered, 1)
+
+		release <- struct{}{}
+
+		release <- struct{}{}
+
+		readAck(t, reader)
+		readAck(t, reader)
 	})
-
-	reader := completeDefaultHandshake(t, client)
-
-	writeNotify(t, client, 1, 1)
-	writeNotify(t, client, 2, 2)
-
-	awaitEntries(t, entered, 2)
-
-	writeNotify(t, client, 3, 3)
-
-	assertNoEntry(t, entered)
-
-	release <- struct{}{}
-
-	assertNoEntry(t, entered)
-
-	readAck(t, reader)
-
-	awaitEntries(t, entered, 1)
-
-	release <- struct{}{}
-
-	release <- struct{}{}
-
-	readAck(t, reader)
-	readAck(t, reader)
 }
 
 func TestWorkerMaxInFlightZeroDispatchesWithoutLimit(t *testing.T) {
@@ -211,9 +214,11 @@ func readAck(t *testing.T, r io.Reader) agentFrame {
 func assertNoEntry(t *testing.T, entered <-chan struct{}) {
 	t.Helper()
 
+	synctest.Wait()
+
 	select {
 	case <-entered:
 		require.FailNow(t, "a handler ran while the connection was at its in-flight limit")
-	case <-time.After(300 * time.Millisecond):
+	default:
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"context"
 	"net"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -21,29 +22,31 @@ import (
 )
 
 func TestWorkerWritesNothingAfterTheAgentDisconnect(t *testing.T) {
-	client, w := newObservedWorker(t)
-	reader := bufio.NewReader(client)
+	synctest.Test(t, func(t *testing.T) {
+		client, w := newObservedWorker(t)
+		reader := bufio.NewReader(client)
 
-	sent := make(chan struct{})
-	go func() {
-		defer close(sent)
+		sent := make(chan struct{})
+		go func() {
+			defer close(sent)
 
-		w.disconnect(statusCodeNormal, "connection closed by server")
-	}()
+			w.disconnect(statusCodeNormal, "connection closed by server")
+		}()
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeNormal)
-	<-sent
+		assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeNormal)
+		<-sent
 
-	ack := frame.AcquireFrame()
-	defer frame.ReleaseFrame(ack)
+		ack := frame.AcquireFrame()
+		defer frame.ReleaseFrame(ack)
 
-	ack.Type = frame.TypeAgentAck
-	ack.StreamID = 7
-	ack.FrameID = 9
+		ack.Type = frame.TypeAgentAck
+		ack.StreamID = 7
+		ack.FrameID = 9
 
-	require.ErrorIs(t, w.writeFrame(ack), errAfterDisconnect)
+		require.ErrorIs(t, w.writeFrame(ack), errAfterDisconnect)
 
-	assertNoFrame(t, client, reader)
+		assertNoFrame(t, client, reader)
+	})
 }
 
 func TestWorkerWritesAnAckBeforeTheAgentDisconnect(t *testing.T) {

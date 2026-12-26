@@ -10,6 +10,7 @@ import (
 	"net"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -32,44 +33,46 @@ func TestAgentServeRetriesTransientAcceptErrors(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := tc.have
-			if _, ok := err.(net.Error); !ok {
-				err = &net.OpError{Op: "accept", Net: "tcp", Err: err}
-			}
-
-			retried := make(chan struct{}, 1)
-			l := &fakeListener{accept: func(calls int64) (net.Conn, error) {
-				if calls == 3 {
-					select {
-					case retried <- struct{}{}:
-					default:
-					}
+			synctest.Test(t, func(t *testing.T) {
+				err := tc.have
+				if _, ok := err.(net.Error); !ok {
+					err = &net.OpError{Op: "accept", Net: "tcp", Err: err}
 				}
 
-				return nil, err
-			}}
+				retried := make(chan struct{}, 1)
+				l := &fakeListener{accept: func(calls int64) (net.Conn, error) {
+					if calls == 3 {
+						select {
+						case retried <- struct{}{}:
+						default:
+						}
+					}
 
-			a := New(noopHandler, logger.NewNop())
+					return nil, err
+				}}
 
-			served := make(chan error, 1)
-			go func() { served <- a.Serve(l) }()
+				a := New(noopHandler, logger.NewNop())
 
-			select {
-			case <-retried:
-			case err := <-served:
-				require.FailNow(t, "Serve gave up on a transient error instead of retrying", "%v", err)
-			case <-time.After(5 * time.Second):
-				require.FailNow(t, "accept was never retried")
-			}
+				served := make(chan error, 1)
+				go func() { served <- a.Serve(l) }()
 
-			require.NoError(t, a.Shutdown(context.Background()))
+				select {
+				case <-retried:
+				case err := <-served:
+					require.FailNow(t, "Serve gave up on a transient error instead of retrying", "%v", err)
+				case <-time.After(5 * time.Second):
+					require.FailNow(t, "accept was never retried")
+				}
 
-			select {
-			case err := <-served:
-				require.ErrorIs(t, err, ErrShutdown)
-			case <-time.After(5 * time.Second):
-				require.FailNow(t, "Serve never returned")
-			}
+				require.NoError(t, a.Shutdown(context.Background()))
+
+				select {
+				case err := <-served:
+					require.ErrorIs(t, err, ErrShutdown)
+				case <-time.After(5 * time.Second):
+					require.FailNow(t, "Serve never returned")
+				}
+			})
 		})
 	}
 }

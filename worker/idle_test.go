@@ -9,6 +9,7 @@ import (
 	"context"
 	"net"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -32,43 +33,45 @@ func TestWorkerIdleTimeout(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			conn, server := net.Pipe()
-			defer conn.Close()
+			synctest.Test(t, func(t *testing.T) {
+				conn, server := net.Pipe()
+				defer conn.Close()
 
-			require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
+				require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
 
-			go Handle(transport.NewConn(server), Config{
-				Handler: func(ctx context.Context, _ *request.Request) {
-					select {
-					case <-ctx.Done():
-					case <-time.After(200 * time.Millisecond):
-					}
-				},
-				Logger:   &recordingLogger{},
-				Timeouts: Timeouts{Idle: 50 * time.Millisecond},
-			})
+				go Handle(transport.NewConn(server), Config{
+					Handler: func(ctx context.Context, _ *request.Request) {
+						select {
+						case <-ctx.Done():
+						case <-time.After(200 * time.Millisecond):
+						}
+					},
+					Logger:   &recordingLogger{},
+					Timeouts: Timeouts{Idle: 50 * time.Millisecond},
+				})
 
-			reader := bufio.NewReader(conn)
+				reader := bufio.NewReader(conn)
 
-			hello := haproxyHello(t)
-			defer frame.ReleaseFrame(hello)
+				hello := haproxyHello(t)
+				defer frame.ReleaseFrame(hello)
 
-			_, err := hello.Encode(conn)
-			require.NoError(t, err)
-			readAgentFrame(t, reader)
-
-			writeNotify(t, conn, 1, 1)
-
-			if tc.have != nil {
-				_, err = conn.Write(tc.have)
+				_, err := hello.Encode(conn)
 				require.NoError(t, err)
-			}
+				readAgentFrame(t, reader)
 
-			for _, expected := range tc.expected {
-				require.Equal(t, expected, readAgentFrame(t, reader).frameType)
-			}
+				writeNotify(t, conn, 1, 1)
 
-			assertConnectionClosed(t, conn, reader)
+				if tc.have != nil {
+					_, err = conn.Write(tc.have)
+					require.NoError(t, err)
+				}
+
+				for _, expected := range tc.expected {
+					require.Equal(t, expected, readAgentFrame(t, reader).frameType)
+				}
+
+				assertConnectionClosed(t, conn, reader)
+			})
 		})
 	}
 }
