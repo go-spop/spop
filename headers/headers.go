@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-spop/spop/varint"
+	"github.com/go-spop/spop/internal/varint"
 )
 
 // Header is one header field.
