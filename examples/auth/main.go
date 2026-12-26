@@ -38,7 +38,12 @@ func main() {
 		log.Fatal(err)
 	}
 
-	a := spop.NewAgent(handle)
+	mux := spop.NewMux()
+
+	mux.Message("check-request", checkRequest)
+	mux.Message("check-response", checkResponse)
+
+	a := spop.NewAgent(mux.Handle)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -67,22 +72,10 @@ func main() {
 	<-drained
 }
 
-// handle returns an error if something is wrong. The agent then sets txn.auth.error
-// instead of what is here. HAProxy has no txn.auth.allow, and denies the request.
-func handle(_ context.Context, req *spop.Request) error {
-	if m, ok := req.Messages.Get("check-request"); ok {
-		return checkRequest(req, m)
-	}
-
-	m, ok := req.Messages.Get("check-response")
-	if !ok {
-		return errors.New("no check-response message")
-	}
-
-	return checkResponse(req, m)
-}
-
-func checkRequest(req *spop.Request, m *spop.Message) error {
+// checkRequest returns an error if something is wrong, as checkResponse does. The
+// agent then sets txn.auth.error instead of what is here. HAProxy has no
+// txn.auth.allow, and denies the request.
+func checkRequest(_ context.Context, req *spop.Request, m *spop.Message) error {
 	list, err := arguments(m)
 	if err != nil {
 		return err
@@ -145,7 +138,7 @@ func checkRequest(req *spop.Request, m *spop.Message) error {
 }
 
 // checkResponse sees what the backend sent, and changes what the client gets.
-func checkResponse(req *spop.Request, m *spop.Message) error {
+func checkResponse(_ context.Context, req *spop.Request, m *spop.Message) error {
 	list, err := arguments(m)
 	if err != nil {
 		return err
