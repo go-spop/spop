@@ -29,6 +29,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/agent"
+	"github.com/go-spop/spop/internal/logtest"
 	"github.com/go-spop/spop/request"
 )
 
@@ -253,7 +254,7 @@ type service struct {
 	*agent.Agent
 
 	addr string
-	log  *recorder
+	log  *logtest.Recorder
 	conn *recordingListener
 }
 
@@ -263,8 +264,8 @@ func startAgent(t *testing.T, handler func(context.Context, *request.Request) er
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 
-	s := &service{addr: listener.Addr().String(), log: &recorder{}, conn: &recordingListener{Listener: listener}}
-	s.Agent = agent.New(handler, s.log, options...)
+	s := &service{addr: listener.Addr().String(), log: &logtest.Recorder{}, conn: &recordingListener{Listener: listener}}
+	s.Agent = agent.New(handler, append([]agent.Option{agent.WithLogger(s.log.Logger())}, options...)...)
 
 	go func() { _ = s.Serve(s.conn) }()
 
@@ -276,25 +277,6 @@ func startAgent(t *testing.T, handler func(context.Context, *request.Request) er
 	})
 
 	return s
-}
-
-type recorder struct {
-	mu    sync.Mutex
-	lines []string
-}
-
-func (r *recorder) Errorf(format string, args ...any) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	r.lines = append(r.lines, fmt.Sprintf(format, args...))
-}
-
-func (r *recorder) all() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	return append([]string(nil), r.lines...)
 }
 
 type recordingListener struct {

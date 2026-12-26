@@ -7,6 +7,7 @@ package worker
 import (
 	"bufio"
 	"context"
+	"log/slog"
 	"net"
 	"testing"
 	"testing/synctest"
@@ -16,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/logtest"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 )
@@ -47,7 +49,7 @@ func TestWorkerIdleTimeout(t *testing.T) {
 
 						return nil
 					},
-					Logger:   &recordingLogger{},
+					Logger:   slog.New(slog.DiscardHandler),
 					Timeouts: Timeouts{Idle: 50 * time.Millisecond},
 				})
 
@@ -82,7 +84,7 @@ func TestWorkerDoesNotLogItsOwnClose(t *testing.T) {
 		conn, server := net.Pipe()
 		defer conn.Close()
 
-		var log recordingLogger
+		var log logtest.Recorder
 
 		done := make(chan struct{})
 
@@ -94,7 +96,7 @@ func TestWorkerDoesNotLogItsOwnClose(t *testing.T) {
 
 			Handle(serving, Config{
 				Handler: func(context.Context, *request.Request) error { return nil },
-				Logger:  &log,
+				Logger:  log.Logger(),
 			})
 		}()
 
@@ -111,8 +113,9 @@ func TestWorkerDoesNotLogItsOwnClose(t *testing.T) {
 
 		<-done
 
-		require.Len(t, log.lines, 2)
-		assert.Contains(t, log.lines[0], "ack frame write failed")
-		assert.Contains(t, log.lines[1], "AgentDisconnect")
+		lines := log.Lines()
+		require.Len(t, lines, 2)
+		assert.Contains(t, lines[0], "ack frame write failed")
+		assert.Contains(t, lines[1], "AgentDisconnect")
 	})
 }

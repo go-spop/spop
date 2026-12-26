@@ -7,7 +7,7 @@ package worker
 import (
 	"bufio"
 	"context"
-	"fmt"
+	"log/slog"
 	"net"
 	"testing"
 	"time"
@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/logtest"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 )
@@ -25,12 +26,14 @@ func TestWorkerLogsDisconnect(t *testing.T) {
 		name     string
 		have     any
 		message  string
+		engine   string
 		expected []string
 	}{
-		{"ShouldLogError", uint32(4), "reason", []string{`HAProxy closed the connection: "status code 4: reason"`}},
-		{"ShouldNotLogNormal", uint32(0), "reason", nil},
-		{"ShouldEscapeMessage", uint32(4), "a\nb", []string{`HAProxy closed the connection: "status code 4: a\nb"`}},
-		{"ShouldEscapeStatusCode", "4\n5", "reason", []string{`HAProxy closed the connection: "status code 4\n5: reason"`}},
+		{"ShouldLogError", uint32(4), "reason", "", []string{`level=WARN msg="HAProxy closed the connection" remote=pipe status=4 message=reason`}},
+		{"ShouldNotLogNormal", uint32(0), "reason", "", nil},
+		{"ShouldEscapeMessage", uint32(4), "a\nb", "", []string{`level=WARN msg="HAProxy closed the connection" remote=pipe status=4 message="a\nb"`}},
+		{"ShouldEscapeStatusCode", "4\n5", "reason", "", []string{`level=WARN msg="HAProxy closed the connection" remote=pipe status="4\n5" message=reason`}},
+		{"ShouldLogEngine", uint32(4), "reason", "a\nb", []string{`level=WARN msg="HAProxy closed the connection" remote=pipe engine="a\nb" status=4 message=reason`}},
 	}
 
 	for _, tc := range testCases {
@@ -38,20 +41,24 @@ func TestWorkerLogsDisconnect(t *testing.T) {
 			conn, server := net.Pipe()
 			defer conn.Close()
 
-			var log recordingLogger
+			var log logtest.Recorder
 
 			done := make(chan struct{})
 
 			go func() {
 				defer close(done)
 
-				Handle(transport.NewConn(server), Config{Handler: func(context.Context, *request.Request) error { return nil }, Logger: &log})
+				Handle(transport.NewConn(server), Config{Handler: func(context.Context, *request.Request) error { return nil }, Logger: log.Logger()})
 			}()
 
 			reader := bufio.NewReader(conn)
 
 			hello := haproxyHello(t)
 			defer frame.ReleaseFrame(hello)
+
+			if tc.engine != "" {
+				hello.KV.Add("engine-id", tc.engine)
+			}
 
 			_, err := hello.Encode(conn)
 			require.NoError(t, err)
@@ -69,7 +76,7 @@ func TestWorkerLogsDisconnect(t *testing.T) {
 			assert.Equal(t, frame.TypeAgentDisconnect, readAgentFrame(t, reader).frameType)
 
 			<-done
-			assert.Equal(t, tc.expected, log.lines)
+			assert.Equal(t, tc.expected, log.Lines())
 		})
 	}
 }
@@ -80,10 +87,10 @@ func TestWorkerAnswersDisconnectBeforeItLogs(t *testing.T) {
 
 	require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
 
-	log := waitingLogger{make(chan struct{})}
+	log := waitingHandler{make(chan struct{})}
 	defer close(log.release)
 
-	go Handle(transport.NewConn(server), Config{Handler: func(context.Context, *request.Request) error { return nil }, Logger: log})
+	go Handle(transport.NewConn(server), Config{Handler: func(context.Context, *request.Request) error { return nil }, Logger: slog.New(log)})
 
 	reader := bufio.NewReader(conn)
 
@@ -106,18 +113,18 @@ func TestWorkerAnswersDisconnectBeforeItLogs(t *testing.T) {
 	assert.Equal(t, frame.TypeAgentDisconnect, readAgentFrame(t, reader).frameType)
 }
 
-type waitingLogger struct {
+type waitingHandler struct {
 	release chan struct{}
 }
 
-func (l waitingLogger) Errorf(string, ...any) {
-	<-l.release
+func (h waitingHandler) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h waitingHandler) Handle(context.Context, slog.Record) error {
+	<-h.release
+
+	return nil
 }
 
-type recordingLogger struct {
-	lines []string
-}
+func (h waitingHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
 
-func (l *recordingLogger) Errorf(format string, args ...any) {
-	l.lines = append(l.lines, fmt.Sprintf(format, args...))
-}
+func (h waitingHandler) WithGroup(string) slog.Handler { return h }

@@ -22,7 +22,6 @@ import (
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/agent"
 	"github.com/go-spop/spop/headers"
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/message"
 	"github.com/go-spop/spop/request"
 )
@@ -42,7 +41,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	a := agent.New(handle, logger.NewDefaultLog())
+	a := agent.New(handle)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

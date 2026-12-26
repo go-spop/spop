@@ -49,7 +49,7 @@ func (w *worker) processNotifyFrame(f *frame.Frame) {
 			return
 		}
 
-		w.logger.Errorf("ack frame write failed: %v", err)
+		w.logger.Warn("ack frame write failed", "error", err)
 
 		// A write that failed part way through has put a partial frame on the wire,
 		// and every frame after it would be read against the wrong offset. Reading on
@@ -76,8 +76,7 @@ func (w *worker) answer(f *frame.Frame, req *request.Request) error {
 		}
 	}
 
-	// The handler can have put something of the request in it, such as a line break.
-	w.logger.Errorf("request failed: %q", err.Error())
+	w.logger.ErrorContext(w.ctx, "request failed", "error", err, "stream", req.StreamID, "frame", req.FrameID)
 	req.Actions.Reset()
 
 	failed := action.Actions{action.NewSetVar(action.ScopeTransaction, w.errorVariable, errorCode(err))}
@@ -95,7 +94,7 @@ func (w *worker) answer(f *frame.Frame, req *request.Request) error {
 			return err
 		}
 
-		w.logger.Errorf("the answer of the error handler was dropped: %q", err.Error())
+		w.logger.ErrorContext(w.ctx, "the answer of the error handler was dropped", "error", err, "stream", req.StreamID, "frame", req.FrameID)
 	}
 
 	return w.sendAck(f, failed)

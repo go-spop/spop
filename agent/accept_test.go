@@ -7,6 +7,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -17,15 +18,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/go-spop/spop/logger"
 )
 
 func TestAgentServeBacksOffOnATemporaryAcceptError(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l := &fakeListener{accept: func(int64) (net.Conn, error) { return nil, transientAcceptError() }}
 
-		a := New(noopHandler, logger.NewNop())
+		a := New(noopHandler, WithLogger(slog.New(slog.DiscardHandler)))
 
 		served := make(chan error, 1)
 		go func() { served <- a.Serve(l) }()
@@ -67,7 +66,7 @@ func TestAgentServeKeepsAcceptingBetweenTemporaryErrors(t *testing.T) {
 		return nil, net.ErrClosed
 	}
 
-	a := New(noopHandler, logger.NewNop())
+	a := New(noopHandler, WithLogger(slog.New(slog.DiscardHandler)))
 
 	served := make(chan error, 1)
 	go func() { served <- a.Serve(l) }()
@@ -106,7 +105,7 @@ func TestAgentServeReleasesTheConnectionSlotOnAnAcceptError(t *testing.T) {
 		return nil, transientAcceptError()
 	}}
 
-	a := New(noopHandler, logger.NewNop(), WithMaxConnections(1))
+	a := New(noopHandler, WithLogger(slog.New(slog.DiscardHandler)), WithMaxConnections(1))
 
 	served := make(chan error, 1)
 	go func() { served <- a.Serve(l) }()
@@ -132,7 +131,7 @@ func TestAgentServeReturnsAPermanentAcceptError(t *testing.T) {
 
 	l := &fakeListener{accept: func(int64) (net.Conn, error) { return nil, expected }}
 
-	a := New(noopHandler, logger.NewNop())
+	a := New(noopHandler, WithLogger(slog.New(slog.DiscardHandler)))
 
 	require.ErrorIs(t, a.Serve(l), expected)
 }
@@ -141,7 +140,7 @@ func TestAgentShutdownInterruptsAnAcceptBackoff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		l := &fakeListener{accept: func(int64) (net.Conn, error) { return nil, transientAcceptError() }}
 
-		a := New(noopHandler, logger.NewNop())
+		a := New(noopHandler, WithLogger(slog.New(slog.DiscardHandler)))
 
 		served := make(chan error, 1)
 		go func() { served <- a.Serve(l) }()

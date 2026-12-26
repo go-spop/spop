@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"context"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"testing"
@@ -17,7 +18,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 )
@@ -95,7 +95,7 @@ func startWorkerTimeouts(t *testing.T, timeouts Timeouts) net.Conn {
 
 	go Handle(transport.NewConn(server), Config{
 		Handler:  func(context.Context, *request.Request) error { return nil },
-		Logger:   logger.NewNop(),
+		Logger:   slog.New(slog.DiscardHandler),
 		Timeouts: timeouts,
 	})
 

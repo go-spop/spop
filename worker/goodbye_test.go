@@ -7,6 +7,7 @@ package worker
 import (
 	"bufio"
 	"context"
+	"log/slog"
 	"net"
 	"testing"
 	"testing/synctest"
@@ -17,7 +18,6 @@ import (
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 )
@@ -93,7 +93,7 @@ func newObservedWorker(t *testing.T) (net.Conn, *worker) {
 	return client, &worker{
 		conn:    conn,
 		handler: func(context.Context, *request.Request) error { return nil },
-		logger:  logger.NewNop(),
+		logger:  slog.New(slog.DiscardHandler),
 		ctx:     ctx,
 		cancel:  cancel,
 	}

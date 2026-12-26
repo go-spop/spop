@@ -7,6 +7,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,7 +15,6 @@ import (
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/request"
 )
 
@@ -36,7 +36,7 @@ func TestAgentFailedRequest(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			a := New(func(context.Context, *request.Request) error { return errors.New("no such user") }, logger.NewNop(), tc.have...)
+			a := New(func(context.Context, *request.Request) error { return errors.New("no such user") }, append([]Option{WithLogger(slog.New(slog.DiscardHandler))}, tc.have...)...)
 			shutdownOnCleanup(t, a)
 
 			addr, _ := serveOnAnEphemeralPort(t, a)

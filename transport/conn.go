@@ -31,6 +31,11 @@ func NewConn(c net.Conn) *Conn {
 	return &Conn{conn: c}
 }
 
+// RemoteAddr returns the address of the peer, to tell connections apart in the log.
+func (c *Conn) RemoteAddr() net.Addr {
+	return c.conn.RemoteAddr()
+}
+
 // Reader exposes the connection for the read loop, which is single-threaded per
 // connection and needs no serialisation.
 func (c *Conn) Reader() io.Reader {

@@ -299,7 +299,7 @@ func buildGodoc(t *testing.T, path string) string {
 	source, err := os.ReadFile(path)
 	require.NoError(t, err)
 
-	handler := regexp.MustCompile(`agent\.New\((\w+),`).FindSubmatch(source)
+	handler := regexp.MustCompile(`agent\.New\((\w+)[,)]`).FindSubmatch(source)
 	require.NotNil(t, handler)
 
 	source = bytes.Replace(source, []byte("package agent_test"), []byte("package main"), 1)
