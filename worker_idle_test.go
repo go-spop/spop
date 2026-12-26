@@ -28,7 +28,7 @@ func TestWorkerIdleTimeout(t *testing.T) {
 		expected []frame.Type
 	}{
 		{"ShouldWaitForHandler", nil, []frame.Type{frame.TypeAgentAck, frame.TypeAgentDisconnect}},
-		{"ShouldNotWaitInsideFrame", []byte{0x00, 0x00}, []frame.Type{frame.TypeAgentDisconnect}},
+		{"ShouldWaitForHandlerInsideFrame", []byte{0x00, 0x00}, []frame.Type{frame.TypeAgentAck, frame.TypeAgentDisconnect}},
 	}
 
 	for _, tc := range testCases {
@@ -72,6 +72,72 @@ func TestWorkerIdleTimeout(t *testing.T) {
 				}
 
 				assertConnectionClosed(t, conn, reader)
+			})
+		})
+	}
+}
+
+func TestWorkerAnswersNotifyReadAsTheTimeoutExpires(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conn, server := net.Pipe()
+		defer conn.Close()
+
+		require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
+
+		serving := transport.NewConn(server)
+
+		go serve(serving, connConfig{
+			Handler: func(ctx context.Context, _ *Request) error {
+				if err := serving.SetReadDeadline(time.Now()); err != nil {
+					return err
+				}
+
+				select {
+				case <-ctx.Done():
+				case <-time.After(50 * time.Millisecond):
+				}
+
+				return nil
+			},
+			Logger: slog.New(slog.DiscardHandler),
+		})
+
+		reader := bufio.NewReader(conn)
+
+		hello := haproxyHello(t)
+
+		_, err := hello.Encode(conn)
+		require.NoError(t, err)
+		readAgentFrame(t, reader)
+
+		writeNotify(t, conn, 1, 1)
+
+		require.Equal(t, frame.TypeAgentAck, readAgentFrame(t, reader).frameType)
+		assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeTimeout)
+		assertConnectionClosed(t, conn, reader)
+	})
+}
+
+func TestWorkerTouchKeepsTheNewest(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     time.Duration
+		expected time.Duration
+	}{
+		{"ShouldReplaceOlder", time.Second, time.Minute},
+		{"ShouldKeepNewer", time.Hour, time.Hour},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := &worker{started: time.Now()}
+				w.active.Store(int64(tc.have))
+
+				time.Sleep(time.Minute)
+				w.touch()
+
+				assert.Equal(t, tc.expected, time.Duration(w.active.Load()))
 			})
 		})
 	}

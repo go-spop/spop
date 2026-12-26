@@ -15,6 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/internal/frame"
@@ -30,6 +31,27 @@ func TestWorkerHandshakeTimeoutDisconnects(t *testing.T) {
 
 		_, err := reader.ReadByte()
 		require.ErrorIs(t, err, io.EOF)
+	})
+}
+
+func TestWorkerTimeoutClosesConnectionWithoutDeadlines(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		client, server := net.Pipe()
+		defer client.Close()
+
+		require.NoError(t, client.SetDeadline(time.Now().Add(5*time.Second)))
+
+		go serve(transport.NewConn(noReadDeadline{server}), connConfig{
+			Handler:  func(context.Context, *Request) error { return nil },
+			Logger:   slog.New(slog.DiscardHandler),
+			timeouts: timeouts{Handshake: 50 * time.Millisecond},
+		})
+
+		start := time.Now()
+
+		_, err := bufio.NewReader(client).ReadByte()
+		require.ErrorIs(t, err, io.EOF)
+		assert.Equal(t, 50*time.Millisecond, time.Since(start))
 	})
 }
 
@@ -50,6 +72,47 @@ func TestWorkerIdleTimeoutDisconnects(t *testing.T) {
 		_, err = reader.ReadByte()
 		require.ErrorIs(t, err, io.EOF)
 	})
+}
+
+func TestWorkerIdleTimeoutStartsOverWithActivity(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     []time.Duration
+		expected time.Duration
+	}{
+		{"ShouldExpireAfterHandshake", nil, 50 * time.Millisecond},
+		{"ShouldStartOverAfterRequest", []time.Duration{30 * time.Millisecond}, 80 * time.Millisecond},
+		{"ShouldStartOverJustBeforeExpiry", []time.Duration{49 * time.Millisecond}, 99 * time.Millisecond},
+		{"ShouldStartOverAfterEachRequest", []time.Duration{30 * time.Millisecond, 40 * time.Millisecond}, 120 * time.Millisecond},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				conn := startWorkerTimeouts(t, timeouts{Idle: 50 * time.Millisecond})
+				reader := bufio.NewReader(conn)
+
+				hello := haproxyHello(t)
+
+				_, err := hello.Encode(conn)
+				require.NoError(t, err)
+
+				require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
+
+				start := time.Now()
+
+				for i, wait := range tc.have {
+					time.Sleep(wait)
+					writeNotify(t, conn, uint64(i+1), 1)
+
+					require.Equal(t, frame.TypeAgentAck, readAgentFrame(t, reader).frameType)
+				}
+
+				assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeTimeout)
+				assert.Equal(t, tc.expected, time.Since(start))
+			})
+		})
+	}
 }
 
 func TestWorkerHandshakeTimeoutDoesNotOutliveTheHandshake(t *testing.T) {
@@ -83,6 +146,10 @@ func TestWorkerZeroIdleTimeoutNeverFires(t *testing.T) {
 		assertStaysOpen(t, conn, reader)
 	})
 }
+
+type noReadDeadline struct{ net.Conn }
+
+func (noReadDeadline) SetReadDeadline(time.Time) error { return os.ErrNoDeadline }
 
 func startWorkerTimeouts(t *testing.T, timeouts timeouts) net.Conn {
 	t.Helper()
