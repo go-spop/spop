@@ -48,7 +48,7 @@ func TestAuth(t *testing.T) {
 				assert.Empty(t, forwarded.Header.Values("X-Forwarded-Secret"))
 				assert.Empty(t, resp.Header.Values("X-Internal"))
 				assert.Equal(t, "secret", resp.Header.Get("X-Backend"))
-				assert.Equal(t, []string{"a=1; HttpOnly", "b=2"}, resp.Header.Values("Set-Cookie"))
+				assert.Equal(t, []string{"backend=1", "a=1; HttpOnly", "b=2"}, resp.Header.Values("Set-Cookie"))
 			},
 		},
 		{

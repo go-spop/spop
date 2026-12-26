@@ -19,6 +19,10 @@
 //	the backend           http-request set-headers-bin var(txn.auth.request_headers)
 //	the client            http-response add-headers-bin var(txn.auth.response_headers)
 //
+// A message with "event on-frontend-http-request" is sent before all http-request
+// rules. To let the agent see the headers after those, use send-spoe-group. The
+// examples of the package agent do.
+//
 // The form is described in the configuration manual of HAProxy, section 7.3.6,
 // "req.hdrs_bin": pairs of strings, each with its length in front as a varint of
 // SPOE section 3.1, and a pair of empty strings at the end.
