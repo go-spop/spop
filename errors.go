@@ -6,6 +6,7 @@ package spop
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/go-spop/spop/internal/frame"
 )
@@ -17,6 +18,28 @@ var ErrFrameTooBig = frame.ErrFrameTooBig
 // ErrShutdown is what Serve returns once Shutdown has been called, so a caller
 // can tell a deliberate stop from a listener that broke.
 var ErrShutdown = errors.New("agent: shutdown")
+
+// PanicError is the error of a request whose handler panicked. The agent recovers
+// from that, and the request fails as it does with any other error.
+type PanicError struct {
+	// Value is what the handler panicked with.
+	Value any
+
+	// Stack is the stack of the goroutine that panicked, as [debug.Stack] has it.
+	Stack []byte
+}
+
+// Error returns what the handler panicked with, as text.
+func (e *PanicError) Error() string {
+	return fmt.Sprintf("handler panicked: %v", e.Value)
+}
+
+// Unwrap returns what the handler panicked with, if that is an error.
+func (e *PanicError) Unwrap() error {
+	err, _ := e.Value.(error)
+
+	return err
+}
 
 // errAfterDisconnect reports a frame abandoned because this connection had
 // already said goodbye. Not a failure to report to the peer: the peer has been
