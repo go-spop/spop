@@ -119,7 +119,8 @@ func TestPeers(t *testing.T) {
 					c, _ := dialPeer(t, address, tc.have...)
 					require.NoError(t, c.Hello())
 
-					messages := spop.NewMessages()
+					var messages spop.Messages
+
 					messages.Add("echo").Args.Add("v", frametest.Value(have))
 
 					actions, err := c.Send(7, 3, messages)
@@ -144,7 +145,8 @@ func TestPeers(t *testing.T) {
 				c, _ := dialPeer(t, address, tc.have...)
 				require.NoError(t, c.Hello())
 
-				messages := spop.NewMessages()
+				var messages spop.Messages
+
 				messages.Add("echo").Args.Add("a", "1")
 				messages.Add("echo").Args.Add("b", "2")
 

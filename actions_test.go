@@ -12,7 +12,7 @@ import (
 	"github.com/go-spop/spop"
 )
 
-func BenchmarkActionsPool(b *testing.B) {
+func BenchmarkActionsReset(b *testing.B) {
 	const str = "foo"
 
 	as := make(spop.Actions, 0)

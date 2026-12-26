@@ -126,11 +126,10 @@ func TestHAProxyFixtures(t *testing.T) {
 	}
 }
 
-func messagesOf(t *testing.T, f *frame.Frame) *Messages {
+func messagesOf(t *testing.T, f *frame.Frame) Messages {
 	t.Helper()
 
-	messages := NewMessages()
-	t.Cleanup(messages.Reset)
+	var messages Messages
 
 	require.NoError(t, messages.UnmarshalBinary(f.Payload))
 

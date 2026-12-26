@@ -52,7 +52,7 @@ func Actions(f *frame.Frame) (spop.Actions, error) {
 
 // SetMessages makes messages the payload of a NOTIFY. It panics if one can't be
 // encoded.
-func SetMessages(f *frame.Frame, messages *spop.Messages) {
+func SetMessages(f *frame.Frame, messages spop.Messages) {
 	payload, err := messages.AppendBinary(nil)
 	if err != nil {
 		panic(err)
@@ -61,10 +61,9 @@ func SetMessages(f *frame.Frame, messages *spop.Messages) {
 	f.Payload = payload
 }
 
-// Messages returns the LIST-OF-MESSAGES that is the payload of a NOTIFY. They are for
-// the caller to release with Reset.
-func Messages(f *frame.Frame) (*spop.Messages, error) {
-	messages := spop.NewMessages()
+// Messages returns the LIST-OF-MESSAGES that is the payload of a NOTIFY.
+func Messages(f *frame.Frame) (spop.Messages, error) {
+	var messages spop.Messages
 
 	return messages, messages.UnmarshalBinary(f.Payload)
 }

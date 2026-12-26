@@ -147,7 +147,8 @@ func Example_clientRequestHeaders() {
 			return
 		}
 
-		messages := spop.NewMessages()
+		var messages spop.Messages
+
 		check := messages.Add("check-request")
 		check.Args.Add("host", "app.example.com")
 		check.Args.Add("path", "/")
