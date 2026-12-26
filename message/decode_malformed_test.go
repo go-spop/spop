@@ -4,48 +4,29 @@
 
 package message
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
 
 func TestMessagesDecodeMalformed(t *testing.T) {
-	tests := []struct {
-		name  string
-		input []byte
+	testCases := []struct {
+		name string
+		have []byte
 	}{
-		{
-
-			name:  "truncated name length varint",
-			input: []byte{0xf0},
-		},
-		{
-
-			name:  "name length beyond buffer",
-			input: []byte{0x20, 'a', 'b'},
-		},
-		{
-
-			name:  "missing nb-args byte",
-			input: []byte{0x01, 'a'},
-		},
-		{
-
-			name:  "nb-args exceeds payload",
-			input: []byte{0x01, 'a', 0x05},
-		},
-		{
-
-			name:  "argument name length beyond buffer",
-			input: []byte{0x01, 'a', 0x01, 0x40, 'x'},
-		},
+		{"ShouldRefuseTruncatedNameLength", []byte{0xf0}},
+		{"ShouldRefuseNameLengthBeyondBuffer", []byte{0x20, 'a', 'b'}},
+		{"ShouldRefuseMissingArgumentCount", []byte{0x01, 'a'}},
+		{"ShouldRefuseArgumentCountBeyondPayload", []byte{0x01, 'a', 0x05}},
+		{"ShouldRefuseArgumentNameLengthBeyondBuffer", []byte{0x01, 'a', 0x01, 0x40, 'x'}},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			m := NewMessages()
 
-			err := m.Decode(tc.input)
-			if err == nil {
-				t.Fatalf("expected an error, got nil (decoded %d messages)", m.Len())
-			}
+			assert.Error(t, m.Decode(tc.have))
 		})
 	}
 }

@@ -7,11 +7,13 @@ package worker
 import (
 	"bufio"
 	"context"
-	"errors"
 	"io"
 	"net"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
@@ -22,11 +24,10 @@ func TestWorkerRejectsInboundFrameAboveNegotiatedSize(t *testing.T) {
 	conn := startWorker(t)
 	reader := completeHandshake(t, conn)
 
-	if _, err := conn.Write([]byte{0x00, 0x00, 0x01, 0x2c, 0x02}); err != nil {
-		t.Fatalf("writing the frame: %v", err)
-	}
+	_, err := conn.Write([]byte{0x00, 0x00, 0x01, 0x2c, 0x02})
+	require.NoError(t, err)
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), wantStatusCodeFrameTooBig)
+	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeFrameTooBig)
 }
 
 func TestWorkerAcceptsInboundFrameWithinNegotiatedSize(t *testing.T) {
@@ -40,18 +41,14 @@ func TestWorkerAcceptsInboundFrameWithinNegotiatedSize(t *testing.T) {
 	disconnect.KV.Add("status-code", uint32(0))
 	disconnect.KV.Add("message", "goodbye")
 
-	if _, err := disconnect.Encode(conn); err != nil {
-		t.Fatalf("writing the frame: %v", err)
-	}
+	_, err := disconnect.Encode(conn)
+	require.NoError(t, err)
 
-	got := readAgentFrame(t, reader)
-	if got.frameType != frame.TypeAgentDisconnect {
-		t.Fatalf("expected an AGENT-DISCONNECT, got frame type %d", got.frameType)
-	}
+	actual := readAgentFrame(t, reader)
+	require.Equal(t, frame.TypeAgentDisconnect, actual.frameType)
 
-	if code, _ := got.kv.Get("status-code"); code != uint32(0) {
-		t.Fatalf("expected status-code 0 for a normal disconnect, got %v", code)
-	}
+	code, _ := actual.kv.Get("status-code")
+	assert.Equal(t, uint32(0), code)
 }
 
 func TestWorkerReportsOversizedAck(t *testing.T) {
@@ -69,15 +66,13 @@ func TestWorkerReportsOversizedAck(t *testing.T) {
 	notify.StreamID = 1
 	notify.FrameID = 1
 
-	if _, err := notify.Encode(conn); err != nil {
-		t.Fatalf("writing the NOTIFY: %v", err)
-	}
+	_, err := notify.Encode(conn)
+	require.NoError(t, err)
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), wantStatusCodeFrameTooBig)
+	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeFrameTooBig)
 
-	if _, err := reader.ReadByte(); !errors.Is(err, io.EOF) {
-		t.Fatalf("expected the connection to close after the disconnect, got %v", err)
-	}
+	_, err = reader.ReadByte()
+	require.ErrorIs(t, err, io.EOF)
 }
 
 func TestWorkerWritesAckWithinNegotiatedSize(t *testing.T) {
@@ -95,18 +90,11 @@ func TestWorkerWritesAckWithinNegotiatedSize(t *testing.T) {
 	notify.StreamID = 1
 	notify.FrameID = 1
 
-	if _, err := notify.Encode(conn); err != nil {
-		t.Fatalf("writing the NOTIFY: %v", err)
-	}
+	_, err := notify.Encode(conn)
+	require.NoError(t, err)
 
-	if got := readAgentFrame(t, reader); got.frameType != frame.TypeAgentAck {
-		t.Fatalf("expected an AGENT-ACK, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentAck, readAgentFrame(t, reader).frameType)
 }
-
-const wantStatusCodeFrameTooBig = uint32(3)
-
-const negotiatedSize = 256
 
 func completeHandshake(t *testing.T, conn net.Conn) *bufio.Reader {
 	t.Helper()
@@ -120,13 +108,10 @@ func completeHandshake(t *testing.T, conn net.Conn) *bufio.Reader {
 	)
 	defer frame.ReleaseFrame(hello)
 
-	if _, err := hello.Encode(conn); err != nil {
-		t.Fatalf("writing the HELLO: %v", err)
-	}
+	_, err := hello.Encode(conn)
+	require.NoError(t, err)
 
-	if got := readAgentFrame(t, reader); got.frameType != frame.TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
 	return reader
 }

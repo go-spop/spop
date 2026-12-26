@@ -6,13 +6,15 @@ package transport
 
 import (
 	"bytes"
-	"errors"
 	"io"
 	"net"
 	"os"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestConnWritePayloadSerialisesConcurrentWriters(t *testing.T) {
@@ -47,25 +49,21 @@ func TestConnWritePayloadSerialisesConcurrentWriters(t *testing.T) {
 		}(i)
 	}
 
-	got := make([]byte, writers*runLength)
+	actual := make([]byte, writers*runLength)
 	done := make(chan error, 1)
 
 	go func() {
-		_, err := io.ReadFull(client, got)
+		_, err := io.ReadFull(client, actual)
 		done <- err
 	}()
 
 	wg.Wait()
 
-	if err := <-done; err != nil {
-		t.Fatalf("reading the written bytes: %v", err)
-	}
+	require.NoError(t, <-done)
 
-	for i := 0; i < len(got); i += runLength {
-		run := got[i : i+runLength]
-		if bytes.Count(run, run[:1]) != runLength {
-			t.Fatalf("payload at offset %d is interleaved: %q", i, run)
-		}
+	for i := 0; i < len(actual); i += runLength {
+		run := actual[i : i+runLength]
+		require.Equal(t, runLength, bytes.Count(run, run[:1]), "payload at offset %d is interleaved: %q", i, run)
 	}
 }
 
@@ -74,38 +72,26 @@ func TestConnCloseIsIdempotent(t *testing.T) {
 
 	c := NewConn(server)
 
-	if c.IsClosed() {
-		t.Fatal("a new connection reports itself closed")
-	}
+	assert.False(t, c.IsClosed())
 
-	if err := c.Close(); err != nil {
-		t.Fatalf("first close: %v", err)
-	}
+	require.NoError(t, c.Close())
 
-	if !c.IsClosed() {
-		t.Fatal("a closed connection does not report itself closed")
-	}
+	assert.True(t, c.IsClosed())
 
-	if err := c.Close(); err != nil {
-		t.Fatalf("second close returned an error: %v", err)
-	}
+	require.NoError(t, c.Close())
 }
 
 func TestConnWritePayloadFailsWhenClosed(t *testing.T) {
 	_, server := net.Pipe()
 
 	c := NewConn(server)
-	if err := c.Close(); err != nil {
-		t.Fatalf("close: %v", err)
-	}
+	require.NoError(t, c.Close())
 
 	err := c.WritePayload(func(w io.Writer) error {
 		_, err := w.Write([]byte{0x01})
 		return err
 	})
-	if err == nil {
-		t.Fatal("expected an error writing to a closed connection, got nil")
-	}
+	require.Error(t, err)
 }
 
 func TestConnWriteFrameWritesEveryByte(t *testing.T) {
@@ -114,40 +100,30 @@ func TestConnWriteFrameWritesEveryByte(t *testing.T) {
 
 	c := NewConn(server)
 
-	want := []byte{0x00, 0x00, 0x00, 0x01, 0x65}
+	expected := []byte{0x00, 0x00, 0x00, 0x01, 0x65}
 
-	got := make([]byte, len(want))
+	actual := make([]byte, len(expected))
 	done := make(chan error, 1)
 
 	go func() {
-		_, err := io.ReadFull(client, got)
+		_, err := io.ReadFull(client, actual)
 		done <- err
 	}()
 
-	if err := c.WriteFrame(want); err != nil {
-		t.Fatalf("WriteFrame: %v", err)
-	}
+	require.NoError(t, c.WriteFrame(expected))
 
-	if err := <-done; err != nil {
-		t.Fatalf("reading the frame: %v", err)
-	}
+	require.NoError(t, <-done)
 
-	if !bytes.Equal(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
+	assert.Equal(t, expected, actual)
 }
 
 func TestConnWriteFrameFailsWhenClosed(t *testing.T) {
 	_, server := net.Pipe()
 
 	c := NewConn(server)
-	if err := c.Close(); err != nil {
-		t.Fatalf("close: %v", err)
-	}
+	require.NoError(t, c.Close())
 
-	if err := c.WriteFrame([]byte{0x01}); err == nil {
-		t.Fatal("expected an error writing to a closed connection, got nil")
-	}
+	require.Error(t, c.WriteFrame([]byte{0x01}))
 }
 
 func TestConnWritePayloadHonoursTheWriteTimeout(t *testing.T) {
@@ -164,11 +140,9 @@ func TestConnWritePayloadHonoursTheWriteTimeout(t *testing.T) {
 
 	select {
 	case err := <-done:
-		if !errors.Is(err, os.ErrDeadlineExceeded) {
-			t.Fatalf("expected a deadline error, got %v", err)
-		}
+		require.ErrorIs(t, err, os.ErrDeadlineExceeded)
 	case <-time.After(5 * time.Second):
-		t.Fatal("the write never returned; the timeout was not applied")
+		require.FailNow(t, "the write never returned; the timeout was not applied")
 	}
 }
 
@@ -178,27 +152,24 @@ func TestConnWritePayloadZeroTimeoutDoesNotExpire(t *testing.T) {
 
 	c := NewConn(server)
 
-	want := []byte{0x00, 0x00, 0x00, 0x01, 0x65}
+	expected := []byte{0x00, 0x00, 0x00, 0x01, 0x65}
 
 	done := make(chan error, 1)
 	go func() {
-		done <- c.WriteFrame(want)
+		done <- c.WriteFrame(expected)
 	}()
 
 	time.Sleep(100 * time.Millisecond)
 
-	got := make([]byte, len(want))
-	if _, err := io.ReadFull(client, got); err != nil {
-		t.Fatalf("reading the frame: %v", err)
-	}
+	actual := make([]byte, len(expected))
+	_, err := io.ReadFull(client, actual)
+	require.NoError(t, err)
 
 	select {
 	case err := <-done:
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
+		require.NoError(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("the write never returned")
+		require.FailNow(t, "the write never returned")
 	}
 }
 
@@ -209,22 +180,19 @@ func TestConnWritePayloadClearsTheDeadlineAfterwards(t *testing.T) {
 	c := NewConn(server)
 	c.SetWriteTimeout(2 * time.Second)
 
-	want := []byte{0x00, 0x00, 0x00, 0x01, 0x65}
+	expected := []byte{0x00, 0x00, 0x00, 0x01, 0x65}
 
 	for i := 0; i < 2; i++ {
 		done := make(chan error, 1)
 		go func() {
-			done <- c.WriteFrame(want)
+			done <- c.WriteFrame(expected)
 		}()
 
-		got := make([]byte, len(want))
-		if _, err := io.ReadFull(client, got); err != nil {
-			t.Fatalf("write %d, reading the frame: %v", i, err)
-		}
+		actual := make([]byte, len(expected))
+		_, err := io.ReadFull(client, actual)
+		require.NoError(t, err)
 
-		if err := <-done; err != nil {
-			t.Fatalf("write %d returned %v", i, err)
-		}
+		require.NoError(t, <-done)
 	}
 }
 
@@ -233,15 +201,11 @@ func TestConnWriteTimeoutRoundTrips(t *testing.T) {
 	defer server.Close()
 
 	c := NewConn(server)
-	if got := c.WriteTimeout(); got != 0 {
-		t.Fatalf("expected 0 before configuration, got %v", got)
-	}
+	assert.Zero(t, c.WriteTimeout())
 
 	c.SetWriteTimeout(3 * time.Second)
 
-	if got := c.WriteTimeout(); got != 3*time.Second {
-		t.Fatalf("expected 3s, got %v", got)
-	}
+	assert.Equal(t, 3*time.Second, c.WriteTimeout())
 }
 
 func TestConnSetReadDeadline(t *testing.T) {
@@ -250,12 +214,9 @@ func TestConnSetReadDeadline(t *testing.T) {
 
 	c := NewConn(server)
 
-	if err := c.SetReadDeadline(time.Now().Add(-time.Second)); err != nil {
-		t.Fatalf("setting the deadline: %v", err)
-	}
+	require.NoError(t, c.SetReadDeadline(time.Now().Add(-time.Second)))
 
 	buf := make([]byte, 1)
-	if _, err := c.Reader().Read(buf); !errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatalf("expected a deadline error, got %v", err)
-	}
+	_, err := c.Reader().Read(buf)
+	require.ErrorIs(t, err, os.ErrDeadlineExceeded)
 }

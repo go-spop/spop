@@ -8,6 +8,9 @@ import (
 	"bufio"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/go-spop/spop/frame"
 )
 
@@ -25,17 +28,13 @@ func TestWorkerAgentHelloForcesZeroIdentifiers(t *testing.T) {
 	hello.StreamID = 42
 	hello.FrameID = 99
 
-	if _, err := hello.Encode(conn); err != nil {
-		t.Fatalf("writing the HELLO: %v", err)
-	}
+	_, err := hello.Encode(conn)
+	require.NoError(t, err)
 
-	got := readAgentFrame(t, reader)
+	actual := readAgentFrame(t, reader)
 
-	if got.frameType != frame.TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentHello, actual.frameType)
 
-	if got.streamID != 0 || got.frameID != 0 {
-		t.Fatalf("expected STREAM-ID 0 and FRAME-ID 0, got %d and %d", got.streamID, got.frameID)
-	}
+	assert.Equal(t, uint64(0), actual.streamID)
+	assert.Equal(t, uint64(0), actual.frameID)
 }

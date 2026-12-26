@@ -7,10 +7,12 @@ package worker
 import (
 	"bufio"
 	"context"
-	"errors"
 	"net"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/logger"
@@ -29,7 +31,7 @@ func TestWorkerWritesNothingAfterTheAgentDisconnect(t *testing.T) {
 		w.disconnect(statusCodeNormal, "connection closed by server")
 	}()
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), wantStatusCodeNormal)
+	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeNormal)
 	<-sent
 
 	ack := frame.AcquireFrame()
@@ -39,9 +41,7 @@ func TestWorkerWritesNothingAfterTheAgentDisconnect(t *testing.T) {
 	ack.StreamID = 7
 	ack.FrameID = 9
 
-	if err := w.writeFrame(ack); !errors.Is(err, errAfterDisconnect) {
-		t.Fatalf("expected errAfterDisconnect, got %v", err)
-	}
+	require.ErrorIs(t, w.writeFrame(ack), errAfterDisconnect)
 
 	assertNoFrame(t, client, reader)
 }
@@ -60,18 +60,13 @@ func TestWorkerWritesAnAckBeforeTheAgentDisconnect(t *testing.T) {
 	written := make(chan error, 1)
 	go func() { written <- w.writeFrame(ack) }()
 
-	got := readAgentFrame(t, reader)
-	if got.frameType != frame.TypeAgentAck {
-		t.Fatalf("expected an AGENT-ACK, got frame type %d", got.frameType)
-	}
+	actual := readAgentFrame(t, reader)
+	require.Equal(t, frame.TypeAgentAck, actual.frameType)
 
-	if got.streamID != 7 || got.frameID != 9 {
-		t.Fatalf("expected STREAM-ID 7 and FRAME-ID 9, got %d and %d", got.streamID, got.frameID)
-	}
+	assert.Equal(t, uint64(7), actual.streamID)
+	assert.Equal(t, uint64(9), actual.frameID)
 
-	if err := <-written; err != nil {
-		t.Fatalf("writing the ACK: %v", err)
-	}
+	require.NoError(t, <-written)
 }
 
 func newObservedWorker(t *testing.T) (net.Conn, *worker) {
@@ -81,9 +76,7 @@ func newObservedWorker(t *testing.T) (net.Conn, *worker) {
 
 	t.Cleanup(func() { client.Close() })
 
-	if err := client.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatalf("setting the deadline: %v", err)
-	}
+	require.NoError(t, client.SetDeadline(time.Now().Add(5*time.Second)))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

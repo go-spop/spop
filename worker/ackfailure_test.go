@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/logger"
@@ -30,17 +32,14 @@ func TestWorkerClosesWhenAnAckCannotBeEncoded(t *testing.T) {
 	hello := haproxyHello(t)
 	defer frame.ReleaseFrame(hello)
 
-	if _, err := hello.Encode(conn); err != nil {
-		t.Fatalf("writing the HELLO: %v", err)
-	}
+	_, err := hello.Encode(conn)
+	require.NoError(t, err)
 
-	if got := readAgentFrame(t, reader); got.frameType != frame.TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
 	writeNotify(t, conn, 1, 1)
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), wantStatusCodeUnknown)
+	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeUnknown)
 	assertConnectionClosed(t, conn, reader)
 }
 
@@ -59,22 +58,17 @@ func TestWorkerClosesWhenAnAckWriteFails(t *testing.T) {
 		Logger: logger.NewNop(),
 	})
 
-	if err := client.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatalf("setting the deadline: %v", err)
-	}
+	require.NoError(t, client.SetDeadline(time.Now().Add(5*time.Second)))
 
 	reader := bufio.NewReader(client)
 
 	hello := haproxyHello(t)
 	defer frame.ReleaseFrame(hello)
 
-	if _, err := hello.Encode(client); err != nil {
-		t.Fatalf("writing the HELLO: %v", err)
-	}
+	_, err := hello.Encode(client)
+	require.NoError(t, err)
 
-	if got := readAgentFrame(t, reader); got.frameType != frame.TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
 	writeNotify(t, client, 1, 1)
 
@@ -94,7 +88,7 @@ func waitUntilClosed(t *testing.T, conn *transport.Conn) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	t.Fatal("expected the worker to close the connection after the ACK write failed")
+	require.FailNow(t, "expected the worker to close the connection after the ACK write failed")
 }
 
 func assertConnectionClosed(t *testing.T, conn net.Conn, reader *bufio.Reader) {
@@ -105,9 +99,7 @@ func assertConnectionClosed(t *testing.T, conn net.Conn, reader *bufio.Reader) {
 		return
 	}
 
-	if err != nil {
-		t.Fatalf("setting the read deadline: %v", err)
-	}
+	require.NoError(t, err)
 
 	for {
 		_, err := reader.ReadByte()
@@ -119,11 +111,6 @@ func assertConnectionClosed(t *testing.T, conn net.Conn, reader *bufio.Reader) {
 			return
 		}
 
-		t.Fatalf("expected the worker to close the connection, got %v", err)
+		require.FailNow(t, "expected the worker to close the connection", "actual error: %v", err)
 	}
 }
-
-const (
-	wantStatusCodeIOError = uint32(1)
-	wantStatusCodeUnknown = uint32(99)
-)

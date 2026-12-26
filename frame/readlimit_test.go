@@ -13,32 +13,30 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func TestFrameReadLimitRejectsAboveTheLimit(t *testing.T) {
-	f := NewFrame()
-
-	err := f.ReadLimit(bytes.NewReader(helloHeader(300)), 256, nil)
-	if !errors.Is(err, ErrFrameTooBig) {
-		t.Fatalf("expected ErrFrameTooBig, got %v", err)
+func TestFrameReadLimit(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     uint32
+		limit    uint32
+		expected bool
+	}{
+		{"ShouldRefuseLengthAboveLimit", 300, 256, true},
+		{"ShouldAcceptLengthEqualToLimit", 256, 256, false},
+		{"ShouldCapLimitAtMaxFrameSize", MaxFrameSize + 1, ^uint32(0), true},
 	}
-}
 
-func TestFrameReadLimitAcceptsTheLimitItself(t *testing.T) {
-	f := NewFrame()
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := NewFrame()
 
-	err := f.ReadLimit(bytes.NewReader(helloHeader(256)), 256, nil)
-	if errors.Is(err, ErrFrameTooBig) {
-		t.Fatal("a frame of exactly the limit was rejected as too big")
-	}
-}
-
-func TestFrameReadLimitCapsTheLimitAtMaxFrameSize(t *testing.T) {
-	f := NewFrame()
-
-	err := f.ReadLimit(bytes.NewReader(helloHeader(MaxFrameSize+1)), ^uint32(0), nil)
-	if !errors.Is(err, ErrFrameTooBig) {
-		t.Fatalf("expected a limit above MaxFrameSize to be capped, got %v", err)
+			err := f.ReadLimit(bytes.NewReader(helloHeader(tc.have)), tc.limit, nil)
+			assert.Equal(t, tc.expected, errors.Is(err, ErrFrameTooBig), "actual error: %v", err)
+		})
 	}
 }
 
@@ -46,9 +44,7 @@ func TestFrameReadUsesMaxFrameSize(t *testing.T) {
 	f := NewFrame()
 
 	err := f.Read(bytes.NewReader(helloHeader(MaxFrameSize + 1)))
-	if !errors.Is(err, ErrFrameTooBig) {
-		t.Fatalf("expected ErrFrameTooBig, got %v", err)
-	}
+	assert.ErrorIs(t, err, ErrFrameTooBig)
 }
 
 func TestFrameReadPreservesTheErrorChain(t *testing.T) {
@@ -56,27 +52,19 @@ func TestFrameReadPreservesTheErrorChain(t *testing.T) {
 	defer client.Close()
 	defer server.Close()
 
-	if err := server.SetReadDeadline(time.Now().Add(-time.Second)); err != nil {
-		t.Fatalf("setting the deadline: %v", err)
-	}
+	require.NoError(t, server.SetReadDeadline(time.Now().Add(-time.Second)))
 
 	f := NewFrame()
 
-	err := f.Read(server)
-	if !errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatalf("expected the deadline error to survive wrapping, got %v", err)
-	}
+	assert.ErrorIs(t, f.Read(server), os.ErrDeadlineExceeded)
 }
 
 func TestFrameReadPreservesTheErrorChainOnTheBody(t *testing.T) {
-	input := []byte{0x00, 0x00, 0x00, 0x06, 0x01, 0xaa, 0xbb}
+	have := []byte{0x00, 0x00, 0x00, 0x06, 0x01, 0xaa, 0xbb}
 
 	f := NewFrame()
 
-	err := f.Read(bytes.NewReader(input))
-	if !errors.Is(err, io.ErrUnexpectedEOF) {
-		t.Fatalf("expected the body read error to survive wrapping, got %v", err)
-	}
+	assert.ErrorIs(t, f.Read(bytes.NewReader(have)), io.ErrUnexpectedEOF)
 }
 
 func helloHeader(length uint32) []byte {

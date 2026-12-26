@@ -8,11 +8,13 @@ import (
 	"bufio"
 	"context"
 	"encoding/binary"
-	"errors"
 	"io"
 	"net"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/logger"
@@ -23,28 +25,27 @@ import (
 )
 
 func TestWorkerAgentDisconnectOnFrameBeforeHandshake(t *testing.T) {
-	tests := []struct {
-		name      string
-		frameType frame.Type
+	testCases := []struct {
+		name string
+		have frame.Type
 	}{
-		{"notify before the handshake", frame.TypeNotify},
-		{"disconnect before the handshake", frame.TypeHAProxyDisconnect},
+		{"ShouldRefuseNotify", frame.TypeNotify},
+		{"ShouldRefuseDisconnect", frame.TypeHAProxyDisconnect},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			conn := startWorker(t)
 
 			f := frame.AcquireFrame()
 			defer frame.ReleaseFrame(f)
 
-			f.Type = tc.frameType
+			f.Type = tc.have
 
-			if _, err := f.Encode(conn); err != nil {
-				t.Fatalf("writing the frame: %v", err)
-			}
+			_, err := f.Encode(conn)
+			require.NoError(t, err)
 
-			assertAgentDisconnect(t, readAgentFrame(t, bufio.NewReader(conn)), wantStatusCodeInvalidFrame)
+			assertAgentDisconnect(t, readAgentFrame(t, bufio.NewReader(conn)), expectedStatusCodeInvalidFrame)
 		})
 	}
 }
@@ -52,11 +53,10 @@ func TestWorkerAgentDisconnectOnFrameBeforeHandshake(t *testing.T) {
 func TestWorkerAgentDisconnectOnUnreadableFrame(t *testing.T) {
 	conn := startWorker(t)
 
-	if _, err := conn.Write([]byte{0x00, 0x00, 0x00, 0x01, 0x01}); err != nil {
-		t.Fatalf("writing the frame: %v", err)
-	}
+	_, err := conn.Write([]byte{0x00, 0x00, 0x00, 0x01, 0x01})
+	require.NoError(t, err)
 
-	assertAgentDisconnect(t, readAgentFrame(t, bufio.NewReader(conn)), wantStatusCodeInvalidFrame)
+	assertAgentDisconnect(t, readAgentFrame(t, bufio.NewReader(conn)), expectedStatusCodeInvalidFrame)
 }
 
 func TestWorkerHealthcheckClosesWithoutDisconnect(t *testing.T) {
@@ -68,17 +68,13 @@ func TestWorkerHealthcheckClosesWithoutDisconnect(t *testing.T) {
 
 	hello.KV.Add("healthcheck", true)
 
-	if _, err := hello.Encode(conn); err != nil {
-		t.Fatalf("writing the HELLO: %v", err)
-	}
+	_, err := hello.Encode(conn)
+	require.NoError(t, err)
 
-	if got := readAgentFrame(t, reader); got.frameType != frame.TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
-	if _, err := reader.ReadByte(); !errors.Is(err, io.EOF) {
-		t.Fatalf("expected the connection to close after the healthcheck reply, got %v", err)
-	}
+	_, err = reader.ReadByte()
+	require.ErrorIs(t, err, io.EOF)
 }
 
 func TestWorkerAgentDisconnectOnDuplicateHello(t *testing.T) {
@@ -88,25 +84,19 @@ func TestWorkerAgentDisconnectOnDuplicateHello(t *testing.T) {
 	first := haproxyHello(t)
 	defer frame.ReleaseFrame(first)
 
-	if _, err := first.Encode(conn); err != nil {
-		t.Fatalf("writing the first HELLO: %v", err)
-	}
+	_, err := first.Encode(conn)
+	require.NoError(t, err)
 
-	if got := readAgentFrame(t, reader); got.frameType != frame.TypeAgentHello {
-		t.Fatalf("expected an AGENT-HELLO for the first HELLO, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
 	second := haproxyHello(t)
 	defer frame.ReleaseFrame(second)
 
-	if _, err := second.Encode(conn); err != nil {
-		t.Fatalf("writing the second HELLO: %v", err)
-	}
+	_, err = second.Encode(conn)
+	require.NoError(t, err)
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), wantStatusCodeInvalidFrame)
+	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeInvalidFrame)
 }
-
-const wantStatusCodeInvalidFrame = uint32(4)
 
 type agentFrame struct {
 	frameType frame.Type
@@ -119,40 +109,33 @@ func readAgentFrame(t *testing.T, r io.Reader) agentFrame {
 	t.Helper()
 
 	var length [4]byte
-	if _, err := io.ReadFull(r, length[:]); err != nil {
-		t.Fatalf("reading the frame length: %v", err)
-	}
+
+	_, err := io.ReadFull(r, length[:])
+	require.NoError(t, err)
 
 	body := make([]byte, binary.BigEndian.Uint32(length[:]))
-	if _, err := io.ReadFull(r, body); err != nil {
-		t.Fatalf("reading the frame body: %v", err)
-	}
+	_, err = io.ReadFull(r, body)
+	require.NoError(t, err)
 
-	got := agentFrame{frameType: frame.Type(body[0]), kv: kv.NewKV()}
+	actual := agentFrame{frameType: frame.Type(body[0]), kv: kv.NewKV()}
 
 	body = body[5:]
 
 	var n int
 
-	got.streamID, n = varint.Uvarint(body)
-	if n < 0 {
-		t.Fatal("the reply carried a truncated STREAM-ID")
-	}
+	actual.streamID, n = varint.Uvarint(body)
+	require.GreaterOrEqual(t, n, 0, "the reply carried a truncated STREAM-ID")
 
 	body = body[n:]
 
-	got.frameID, n = varint.Uvarint(body)
-	if n < 0 {
-		t.Fatal("the reply carried a truncated FRAME-ID")
-	}
+	actual.frameID, n = varint.Uvarint(body)
+	require.GreaterOrEqual(t, n, 0, "the reply carried a truncated FRAME-ID")
 
 	body = body[n:]
 
-	if err := got.kv.Unmarshal(body); err != nil {
-		t.Fatalf("decoding the reply's KV-LIST: %v", err)
-	}
+	require.NoError(t, actual.kv.Unmarshal(body))
 
-	return got
+	return actual
 }
 
 func haproxyHello(t *testing.T) *frame.Frame {
@@ -183,36 +166,25 @@ func startWorkerWith(t *testing.T, handler func(context.Context, *request.Reques
 		Logger:  logger.NewNop(),
 	})
 
-	if err := client.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatalf("setting the deadline: %v", err)
-	}
+	require.NoError(t, client.SetDeadline(time.Now().Add(5*time.Second)))
 
 	t.Cleanup(func() { client.Close() })
 
 	return client
 }
 
-func assertAgentDisconnect(t *testing.T, got agentFrame, wantCode uint32) {
+func assertAgentDisconnect(t *testing.T, actual agentFrame, expected uint32) {
 	t.Helper()
 
-	if got.frameType != frame.TypeAgentDisconnect {
-		t.Fatalf("expected an AGENT-DISCONNECT, got frame type %d", got.frameType)
-	}
+	require.Equal(t, frame.TypeAgentDisconnect, actual.frameType)
 
-	code, ok := got.kv.Get("status-code")
-	if !ok {
-		t.Fatal("the AGENT-DISCONNECT carried no status-code")
-	}
+	code, ok := actual.kv.Get("status-code")
+	assert.True(t, ok, "the AGENT-DISCONNECT carried no status-code")
+	assert.Equal(t, expected, code)
 
-	if code != wantCode {
-		t.Fatalf("expected status-code %d, got %v (%T)", wantCode, code, code)
-	}
+	_, ok = actual.kv.Get("message")
+	assert.True(t, ok, "the AGENT-DISCONNECT carried no message")
 
-	if _, ok := got.kv.Get("message"); !ok {
-		t.Fatal("the AGENT-DISCONNECT carried no message")
-	}
-
-	if got.streamID != 0 || got.frameID != 0 {
-		t.Fatalf("expected STREAM-ID and FRAME-ID of 0, got %d and %d", got.streamID, got.frameID)
-	}
+	assert.Equal(t, uint64(0), actual.streamID)
+	assert.Equal(t, uint64(0), actual.frameID)
 }
