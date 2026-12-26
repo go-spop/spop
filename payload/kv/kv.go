@@ -72,6 +72,27 @@ func (kv *KV) Get(key string) (any, bool) {
 	return nil, false
 }
 
+// GetAs returns the value of the first item called key, if it is a T. The error is
+// ErrNotFound if there is no such item, and ErrType if its value is something else,
+// which includes one that HAProxy had nothing to put in.
+//
+//	path, err := m.KV.GetAs[string]("path")
+func (kv *KV) GetAs[T typeddata.Decoded](key string) (T, error) {
+	var zero T
+
+	item, found := kv.Get(key)
+	if !found {
+		return zero, fmt.Errorf("%w: %q", ErrNotFound, key)
+	}
+
+	value, ok := item.(T)
+	if !ok {
+		return zero, fmt.Errorf("%w: %q is %T, not %T", ErrType, key, item, zero)
+	}
+
+	return value, nil
+}
+
 // Bytes encodes the list.
 func (kv *KV) Bytes() ([]byte, error) {
 	buf := make([]byte, 0)

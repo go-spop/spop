@@ -52,7 +52,7 @@ a := agent.New(func(ctx context.Context, req *request.Request) {
 		return
 	}
 
-	if ip, ok := m.KV.Get("ip"); ok {
+	if ip, err := m.KV.GetAs[net.IP]("ip"); err == nil {
 		req.Actions.SetVar(action.ScopeSession, "ip_score", score(ip))
 	}
 }, logger.NewDefaultLog())
