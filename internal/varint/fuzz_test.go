@@ -26,27 +26,23 @@ func FuzzUvarint(f *testing.F) {
 		require.Positive(t, n)
 		require.LessOrEqual(t, n, min(len(data), MaxLen))
 
-		var actual [MaxLen]byte
-
-		require.Equal(t, n, PutUvarint(actual[:], value))
-		assert.Equal(t, data[:n], actual[:n])
+		assert.Equal(t, data[:n], AppendUvarint(nil, value))
 	})
 }
 
-func FuzzPutUvarint(f *testing.F) {
+func FuzzAppendUvarint(f *testing.F) {
 	f.Add(uint64(0))
 	f.Add(uint64(239))
 	f.Add(uint64(240))
 	f.Add(uint64(1<<64 - 1))
 
 	f.Fuzz(func(t *testing.T, have uint64) {
-		var buf [MaxLen]byte
+		buf := AppendUvarint(nil, have)
+		require.NotEmpty(t, buf)
+		require.LessOrEqual(t, len(buf), MaxLen)
 
-		n := PutUvarint(buf[:], have)
-		require.Positive(t, n)
-
-		actual, read := Uvarint(buf[:n])
-		assert.Equal(t, n, read)
+		actual, read := Uvarint(buf)
+		assert.Equal(t, len(buf), read)
 		assert.Equal(t, have, actual)
 	})
 }

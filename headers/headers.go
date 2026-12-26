@@ -249,9 +249,7 @@ func lower(c byte) byte {
 }
 
 func appendString(buf []byte, s string) []byte {
-	var length [varint.MaxLen]byte
-
-	buf = append(buf, length[:varint.PutUvarint(length[:], uint64(len(s)))]...)
+	buf = varint.AppendUvarint(buf, uint64(len(s)))
 
 	return append(buf, s...)
 }

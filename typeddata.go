@@ -26,7 +26,7 @@ func appendTypedData(buf []byte, v Value) []byte {
 	case KindInt32, KindUint32, KindInt64, KindUint64:
 		// A negative value is sign-extended to 64 bits, which is what a varint
 		// carries.
-		return appendVarint(append(buf, byte(v.kind)), v.num)
+		return varint.AppendUvarint(append(buf, byte(v.kind)), v.num)
 	case KindIPv4:
 		addr := v.addr.As4()
 
@@ -36,23 +36,16 @@ func appendTypedData(buf []byte, v Value) []byte {
 
 		return append(append(buf, byte(KindIPv6)), addr[:]...)
 	case KindString:
-		buf = appendVarint(append(buf, byte(KindString)), uint64(len(v.text)))
+		buf = varint.AppendUvarint(append(buf, byte(KindString)), uint64(len(v.text)))
 
 		return append(buf, v.text...)
 	case KindBinary:
-		buf = appendVarint(append(buf, byte(KindBinary)), uint64(len(v.data)))
+		buf = varint.AppendUvarint(append(buf, byte(KindBinary)), uint64(len(v.data)))
 
 		return append(buf, v.data...)
 	default:
 		return append(buf, byte(KindNull))
 	}
-}
-
-// appendVarint appends n to buf.
-func appendVarint(buf []byte, n uint64) []byte {
-	var b [varint.MaxLen]byte
-
-	return append(buf, b[:varint.PutUvarint(b[:], n)]...)
 }
 
 // decodeTypedData returns the TYPED-DATA at the start of buf and the number of bytes it

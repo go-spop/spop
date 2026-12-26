@@ -43,9 +43,7 @@ func (a *Action) AppendBinary(buf []byte) ([]byte, error) {
 	buf = append(buf, nb)
 	buf = append(buf, byte(a.Scope))
 
-	var length [varint.MaxLen]byte
-
-	buf = append(buf, length[:varint.PutUvarint(length[:], uint64(len(a.Name)))]...)
+	buf = varint.AppendUvarint(buf, uint64(len(a.Name)))
 	buf = append(buf, a.Name...)
 
 	// ACTION-UNSET-VAR has no value field: its NB-ARGS of 2 governs the scope

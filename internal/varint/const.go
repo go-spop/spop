@@ -4,7 +4,7 @@
 
 package varint
 
-// MaxLen is the largest number of bytes PutUvarint can need. The first byte
+// MaxLen is the largest number of bytes AppendUvarint can add. The first byte
 // carries 4 bits of the value and every byte after it carries 7, so a full
 // 64-bit value takes ceil((64-4)/7)+1 bytes. A destination buffer of this size
 // is never too small.
