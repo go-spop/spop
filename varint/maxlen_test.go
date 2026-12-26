@@ -6,41 +6,42 @@ package varint
 
 import (
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMaxLenIsSufficient(t *testing.T) {
-	values := []uint64{
-		0,
-		239,
-		240,
-		2287, 2288,
-		4328786159, 4328786160,
-		1 << 53,
-		1 << 60,
-		^uint64(0),
+	testCases := []struct {
+		name string
+		have uint64
+	}{
+		{"ShouldFitZero", 0},
+		{"ShouldFitOneByteMaximum", 239},
+		{"ShouldFitTwoByteMinimum", 240},
+		{"ShouldFitTwoByteMaximum", 2287},
+		{"ShouldFitThreeByteMinimum", 2288},
+		{"ShouldFitFiveByteMaximum", 4328786159},
+		{"ShouldFitSixByteMinimum", 4328786160},
+		{"ShouldFitTwoToThePowerOf53", 1 << 53},
+		{"ShouldFitTwoToThePowerOf60", 1 << 60},
+		{"ShouldFitMaximum", ^uint64(0)},
 	}
 
-	for _, v := range values {
-		buf := make([]byte, MaxLen)
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := make([]byte, MaxLen)
 
-		n := PutUvarint(buf, v)
-		if n < 0 {
-			t.Fatalf("PutUvarint(%d) reported a buffer of %d bytes as too small", v, MaxLen)
-		}
+			n := PutUvarint(buf, tc.have)
+			require.GreaterOrEqual(t, n, 0)
 
-		got, read := Uvarint(buf[:n])
-		if read != n {
-			t.Fatalf("PutUvarint(%d) wrote %d bytes, Uvarint read %d", v, n, read)
-		}
-
-		if got != v {
-			t.Fatalf("round trip changed the value: got %d, want %d", got, v)
-		}
+			actual, read := Uvarint(buf[:n])
+			assert.Equal(t, n, read)
+			assert.Equal(t, tc.have, actual)
+		})
 	}
 }
 
 func TestMaxLenIsTight(t *testing.T) {
-	if n := PutUvarint(make([]byte, MaxLen-1), ^uint64(0)); n >= 0 {
-		t.Fatalf("MaxLen is larger than necessary: %d bytes encoded the maximum value in %d", MaxLen-1, n)
-	}
+	assert.Negative(t, PutUvarint(make([]byte, MaxLen-1), ^uint64(0)))
 }

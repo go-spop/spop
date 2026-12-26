@@ -12,25 +12,27 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/go-spop/spop/logger"
 )
 
 func TestAgentServeRetriesTransientAcceptErrors(t *testing.T) {
-	tests := []struct {
+	testCases := []struct {
 		name string
-		err  error
+		have error
 	}{
-		{"too many open files", syscall.EMFILE},
-		{"the system file table is full", syscall.ENFILE},
-		{"interrupted", syscall.EINTR},
-		{"no buffer space", syscall.ENOBUFS},
-		{"out of memory", syscall.ENOMEM},
-		{"a timeout", timeoutError{}},
+		{"ShouldRetryTooManyOpenFiles", syscall.EMFILE},
+		{"ShouldRetryFullSystemFileTable", syscall.ENFILE},
+		{"ShouldRetryInterrupted", syscall.EINTR},
+		{"ShouldRetryNoBufferSpace", syscall.ENOBUFS},
+		{"ShouldRetryOutOfMemory", syscall.ENOMEM},
+		{"ShouldRetryTimeout", timeoutError{}},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := tc.err
+			err := tc.have
 			if _, ok := err.(net.Error); !ok {
 				err = &net.OpError{Op: "accept", Net: "tcp", Err: err}
 			}
@@ -55,46 +57,40 @@ func TestAgentServeRetriesTransientAcceptErrors(t *testing.T) {
 			select {
 			case <-retried:
 			case err := <-served:
-				t.Fatalf("Serve gave up on a transient error instead of retrying: %v", err)
+				require.FailNow(t, "Serve gave up on a transient error instead of retrying", "%v", err)
 			case <-time.After(5 * time.Second):
-				t.Fatal("accept was never retried")
+				require.FailNow(t, "accept was never retried")
 			}
 
-			if err := a.Shutdown(context.Background()); err != nil {
-				t.Fatalf("shutdown: %v", err)
-			}
+			require.NoError(t, a.Shutdown(context.Background()))
 
 			select {
 			case err := <-served:
-				if !errors.Is(err, ErrShutdown) {
-					t.Fatalf("expected ErrShutdown, got %v", err)
-				}
+				require.ErrorIs(t, err, ErrShutdown)
 			case <-time.After(5 * time.Second):
-				t.Fatal("Serve never returned")
+				require.FailNow(t, "Serve never returned")
 			}
 		})
 	}
 }
 
 func TestAgentServeReturnsAnErrorItCannotClassify(t *testing.T) {
-	tests := []struct {
+	testCases := []struct {
 		name string
-		err  error
+		have error
 	}{
-		{"a plain error", errors.New("listener is broken")},
-		{"the listener is closed", net.ErrClosed},
-		{"a permission error", &net.OpError{Op: "accept", Err: syscall.EACCES}},
+		{"ShouldReturnPlainError", errors.New("listener is broken")},
+		{"ShouldReturnListenerClosed", net.ErrClosed},
+		{"ShouldReturnPermissionError", &net.OpError{Op: "accept", Err: syscall.EACCES}},
 	}
 
-	for _, tc := range tests {
+	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			l := &fakeListener{accept: func(int64) (net.Conn, error) { return nil, tc.err }}
+			l := &fakeListener{accept: func(int64) (net.Conn, error) { return nil, tc.have }}
 
 			a := New(noopHandler, logger.NewNop())
 
-			if err := a.Serve(l); !errors.Is(err, tc.err) {
-				t.Fatalf("expected %v, got %v", tc.err, err)
-			}
+			require.ErrorIs(t, a.Serve(l), tc.have)
 		})
 	}
 }

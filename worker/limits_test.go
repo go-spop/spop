@@ -6,11 +6,13 @@ package worker
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/logger"
@@ -106,11 +108,10 @@ func TestWorkerAnswersAHAProxyDisconnectWhileSaturated(t *testing.T) {
 	disconnect.KV.Add("status-code", uint32(0))
 	disconnect.KV.Add("message", "normal")
 
-	if _, err := disconnect.Encode(client); err != nil {
-		t.Fatalf("writing the HAPROXY-DISCONNECT: %v", err)
-	}
+	_, err := disconnect.Encode(client)
+	require.NoError(t, err)
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), wantStatusCodeNormal)
+	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeNormal)
 }
 
 func TestWorkerDrainAbandonsANotifyWaitingForASlot(t *testing.T) {
@@ -135,20 +136,18 @@ func TestWorkerDrainAbandonsANotifyWaitingForASlot(t *testing.T) {
 
 	close(release)
 
-	got := readAck(t, reader)
-	if got.streamID != 1 || got.frameID != 1 {
-		t.Fatalf("expected STREAM-ID 1 and FRAME-ID 1, got %d and %d", got.streamID, got.frameID)
-	}
+	actual := readAck(t, reader)
+	assert.Equal(t, uint64(1), actual.streamID)
+	assert.Equal(t, uint64(1), actual.frameID)
 
-	assertAgentDisconnect(t, readAgentFrame(t, reader), wantStatusCodeNormal)
+	assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeNormal)
 
-	if _, err := reader.ReadByte(); !errors.Is(err, io.EOF) {
-		t.Fatalf("expected the connection to close after the disconnect, got %v", err)
-	}
+	_, err := reader.ReadByte()
+	require.ErrorIs(t, err, io.EOF)
 
 	select {
 	case <-entered:
-		t.Fatal("the NOTIFY waiting for a slot was dispatched during the drain")
+		require.FailNow(t, "the NOTIFY waiting for a slot was dispatched during the drain")
 	default:
 	}
 }
@@ -167,9 +166,7 @@ func startWorkerLimited(t *testing.T, maxInFlight int, handler func(context.Cont
 		MaxInFlight: maxInFlight,
 	})
 
-	if err := client.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
-		t.Fatalf("setting the deadline: %v", err)
-	}
+	require.NoError(t, client.SetDeadline(time.Now().Add(5*time.Second)))
 
 	t.Cleanup(func() { client.Close() })
 
@@ -186,9 +183,8 @@ func writeNotify(t *testing.T, conn net.Conn, streamID, frameID uint64) {
 	notify.StreamID = streamID
 	notify.FrameID = frameID
 
-	if _, err := notify.Encode(conn); err != nil {
-		t.Fatalf("writing the NOTIFY: %v", err)
-	}
+	_, err := notify.Encode(conn)
+	require.NoError(t, err)
 }
 
 func awaitEntries(t *testing.T, entered <-chan struct{}, n int) {
@@ -198,7 +194,7 @@ func awaitEntries(t *testing.T, entered <-chan struct{}, n int) {
 		select {
 		case <-entered:
 		case <-time.After(5 * time.Second):
-			t.Fatalf("only %d of %d handlers ran", i, n)
+			require.FailNow(t, "too few handlers ran", "only %d of %d handlers ran", i, n)
 		}
 	}
 }
@@ -206,12 +202,10 @@ func awaitEntries(t *testing.T, entered <-chan struct{}, n int) {
 func readAck(t *testing.T, r io.Reader) agentFrame {
 	t.Helper()
 
-	got := readAgentFrame(t, r)
-	if got.frameType != frame.TypeAgentAck {
-		t.Fatalf("expected an ACK, got frame type %d", got.frameType)
-	}
+	actual := readAgentFrame(t, r)
+	require.Equal(t, frame.TypeAgentAck, actual.frameType)
 
-	return got
+	return actual
 }
 
 func assertNoEntry(t *testing.T, entered <-chan struct{}) {
@@ -219,7 +213,7 @@ func assertNoEntry(t *testing.T, entered <-chan struct{}) {
 
 	select {
 	case <-entered:
-		t.Fatal("a handler ran while the connection was at its in-flight limit")
+		require.FailNow(t, "a handler ran while the connection was at its in-flight limit")
 	case <-time.After(300 * time.Millisecond):
 	}
 }
