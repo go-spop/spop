@@ -1,0 +1,31 @@
+// SPDX-FileCopyrightText: 2019 Andrew Privalov
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
+package spop_test
+
+import (
+	"runtime"
+	"testing"
+
+	"github.com/go-spop/spop"
+)
+
+func BenchmarkActionsPool(b *testing.B) {
+	const str = "foo"
+
+	as := make(spop.Actions, 0)
+
+	for i := 0; b.Loop(); i++ {
+		for range 200 {
+			as.SetVar(spop.ScopeSession, str, true)
+		}
+
+		as.Reset()
+
+		if i%150 == 0 {
+			runtime.GC()
+		}
+	}
+}

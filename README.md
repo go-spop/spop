@@ -46,7 +46,7 @@ if err != nil {
 	return err
 }
 
-a := agent.New(func(ctx context.Context, req *request.Request) error {
+a := spop.NewAgent(func(ctx context.Context, req *spop.Request) error {
 	m, err := req.Messages.GetByName("check-request")
 	if err != nil {
 		return err
@@ -57,7 +57,7 @@ a := agent.New(func(ctx context.Context, req *request.Request) error {
 		return err
 	}
 
-	req.Actions.SetVar(action.ScopeTransaction, "allow", allowed(ip))
+	req.Actions.SetVar(spop.ScopeTransaction, "allow", allowed(ip))
 
 	return nil
 })
@@ -76,7 +76,7 @@ An error only affects the request it is for. The agent logs it, and sets the var
 function, as `option set-on-error error` of HAProxy does.
 
 `Shutdown` stops it without losing the questions that wait for an answer. See the
-[package documentation](https://pkg.go.dev/github.com/go-spop/spop/agent) for that, and for the limits and timeouts.
+[package documentation](https://pkg.go.dev/github.com/go-spop/spop) for that, and for the limits and timeouts.
 
 ## Authentication
 
@@ -86,9 +86,9 @@ direction, with a configuration to go with it:
 
 | Direction                             | Example                                                                                                         | In HAProxy                            | Needs HAProxy |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------- |
-| Headers that the client sent          | [ClientRequestHeaders](https://pkg.go.dev/github.com/go-spop/spop/agent#example-package-ClientRequestHeaders)   | `headers=req.hdrs_bin`                | 2.8           |
-| Headers of the response to the client | [ClientResponseHeaders](https://pkg.go.dev/github.com/go-spop/spop/agent#example-package-ClientResponseHeaders) | `http-after-response add-headers-bin` | 3.4           |
-| Headers of the request to the backend | [ServerRequestHeaders](https://pkg.go.dev/github.com/go-spop/spop/agent#example-package-ServerRequestHeaders)   | `http-request set-headers-bin`        | 3.4           |
+| Headers that the client sent          | [ClientRequestHeaders](https://pkg.go.dev/github.com/go-spop/spop#example-package-ClientRequestHeaders)   | `headers=req.hdrs_bin`                | 2.8           |
+| Headers of the response to the client | [ClientResponseHeaders](https://pkg.go.dev/github.com/go-spop/spop#example-package-ClientResponseHeaders) | `http-after-response add-headers-bin` | 3.4           |
+| Headers of the request to the backend | [ServerRequestHeaders](https://pkg.go.dev/github.com/go-spop/spop#example-package-ServerRequestHeaders)   | `http-request set-headers-bin`        | 3.4           |
 
 > [!WARNING]
 > HAProxy lets requests through when an agent is down, slow, or fails, unless its configuration denies what the agent
@@ -123,7 +123,7 @@ Legend: ✅ supported, ❌ not supported.
 | ----------------------------------------------------------------------------------------------------- | :----: | -------------------------------------------------------------------------------- |
 | [Section 3.1: Data types](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L635)           |   ✅   | All types. `any` in Go, with `net.IP` for addresses                              |
 | [Section 3.2: Frames](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L673)               |   ✅   | Up to the agreed `max-frame-size`. Frames without FIN are refused with status 10 |
-| [Section 3.2.1: Pipelining](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L736)         |   ✅   | `agent.WithMaxInFlight` limits the requests at once on a connection              |
+| [Section 3.2.1: Pipelining](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L736)         |   ✅   | `spop.WithMaxInFlight` limits the requests at once on a connection              |
 | [Section 3.2.4: Handshake](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L860)          |   ✅   | SPOP 2.0, with `max-frame-size` and health checks                                |
 | [Section 3.2.8: Disconnects](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L956)        |   ✅   | In both directions, with the reason in the log                                   |
 | [Section 3.3: Events and messages](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1002) |   ✅   | Also with `send-spoe-group`                                                      |

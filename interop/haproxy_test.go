@@ -28,9 +28,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/go-spop/spop/agent"
+	"github.com/go-spop/spop"
 	"github.com/go-spop/spop/internal/logtest"
-	"github.com/go-spop/spop/request"
 )
 
 type haproxy struct {
@@ -251,21 +250,21 @@ func (b *backend) request() (*http.Request, int) {
 }
 
 type service struct {
-	*agent.Agent
+	*spop.Agent
 
 	addr string
 	log  *logtest.Recorder
 	conn *recordingListener
 }
 
-func startAgent(t *testing.T, handler func(context.Context, *request.Request) error, options ...agent.Option) *service {
+func startAgent(t *testing.T, handler func(context.Context, *spop.Request) error, options ...spop.Option) *service {
 	t.Helper()
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 
 	s := &service{addr: listener.Addr().String(), log: &logtest.Recorder{}, conn: &recordingListener{Listener: listener}}
-	s.Agent = agent.New(handler, append([]agent.Option{agent.WithLogger(s.log.Logger())}, options...)...)
+	s.Agent = spop.NewAgent(handler, append([]spop.Option{spop.WithLogger(s.log.Logger())}, options...)...)
 
 	go func() { _ = s.Serve(s.conn) }()
 

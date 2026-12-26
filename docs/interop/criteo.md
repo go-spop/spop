@@ -15,10 +15,10 @@ Where it departs from the specification, this page says **spec violation** and l
 Tested with `client`, against an agent that returns each argument as a variable: [interop/peers](../../interop/peers). It needs three options:
 
 ```go
-c := client.NewClient(conn,
-	client.WithAnyInteger(),
-	client.WithCapabilities("pipelining"),
-	client.WithEngineID("example"),
+c := spoptest.NewClient(conn,
+	spoptest.WithAnyInteger(),
+	spoptest.WithCapabilities("pipelining"),
+	spoptest.WithEngineID("example"),
 )
 ```
 

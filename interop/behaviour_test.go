@@ -26,11 +26,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/go-spop/spop/action"
-	"github.com/go-spop/spop/agent"
-	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop"
+	"github.com/go-spop/spop/internal/frame"
 	"github.com/go-spop/spop/internal/frametest"
-	"github.com/go-spop/spop/request"
 )
 
 func TestFailClosed(t *testing.T) {
@@ -109,14 +107,14 @@ func TestResponseError(t *testing.T) {
 	}
 
 	forEachVersion(t, func(t *testing.T, version string) {
-		s := startAgent(t, func(_ context.Context, req *request.Request) error {
+		s := startAgent(t, func(_ context.Context, req *spop.Request) error {
 			if _, err := req.Messages.GetByName("check-response"); err == nil {
-				req.Actions = append(req.Actions, action.NewSetVar(action.ScopeTransaction, "echo", struct{}{}))
+				req.Actions = append(req.Actions, spop.NewSetVar(spop.ScopeTransaction, "echo", struct{}{}))
 
 				return nil
 			}
 
-			req.Actions.SetVar(action.ScopeTransaction, "allow", true)
+			req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
 
 			return nil
 		})
@@ -188,23 +186,23 @@ func TestFailedAnswer(t *testing.T) {
 func TestErrorHandler(t *testing.T) {
 	testCases := []struct {
 		name     string
-		have     []action.Action
+		have     []spop.Action
 		expected string
 		echo     string
 	}{
-		{"ShouldAddToErrorVariable", []action.Action{action.NewSetVar(action.ScopeTransaction, "echo", "a")}, "355", "a"},
-		{"ShouldChangeErrorVariable", []action.Action{action.NewSetVar(action.ScopeTransaction, "error", int64(1000))}, "1000", ""},
-		{"ShouldKeepErrorVariableWhenTooBig", []action.Action{action.NewSetVar(action.ScopeTransaction, "echo", strings.Repeat("a", 17000))}, "355", ""},
-		{"ShouldKeepErrorVariableWhenUnsupported", []action.Action{action.NewSetVar(action.ScopeTransaction, "echo", struct{}{})}, "355", ""},
-		{"ShouldKeepErrorVariableWhenUnset", []action.Action{action.NewUnsetVar(action.ScopeTransaction, "error"), action.NewSetVar(action.ScopeTransaction, "echo", "a")}, "355", "a"},
-		{"ShouldKeepErrorVariableWhenNil", []action.Action{action.NewSetVar(action.ScopeTransaction, "error", nil), action.NewSetVar(action.ScopeTransaction, "echo", "a")}, "355", "a"},
+		{"ShouldAddToErrorVariable", []spop.Action{spop.NewSetVar(spop.ScopeTransaction, "echo", "a")}, "355", "a"},
+		{"ShouldChangeErrorVariable", []spop.Action{spop.NewSetVar(spop.ScopeTransaction, "error", int64(1000))}, "1000", ""},
+		{"ShouldKeepErrorVariableWhenTooBig", []spop.Action{spop.NewSetVar(spop.ScopeTransaction, "echo", strings.Repeat("a", 17000))}, "355", ""},
+		{"ShouldKeepErrorVariableWhenUnsupported", []spop.Action{spop.NewSetVar(spop.ScopeTransaction, "echo", struct{}{})}, "355", ""},
+		{"ShouldKeepErrorVariableWhenUnset", []spop.Action{spop.NewUnsetVar(spop.ScopeTransaction, "error"), spop.NewSetVar(spop.ScopeTransaction, "echo", "a")}, "355", "a"},
+		{"ShouldKeepErrorVariableWhenNil", []spop.Action{spop.NewSetVar(spop.ScopeTransaction, "error", nil), spop.NewSetVar(spop.ScopeTransaction, "echo", "a")}, "355", "a"},
 	}
 
 	forEachVersion(t, func(t *testing.T, version string) {
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
-				s := startAgent(t, func(context.Context, *request.Request) error { return errors.New("no such user") },
-					agent.WithErrorHandler(func(_ context.Context, req *request.Request, _ error) { req.Actions = append(req.Actions, tc.have...) }))
+				s := startAgent(t, func(context.Context, *spop.Request) error { return errors.New("no such user") },
+					spop.WithErrorHandler(func(_ context.Context, req *spop.Request, _ error) { req.Actions = append(req.Actions, tc.have...) }))
 				h := startHAProxy(t, version, s.addr)
 
 				actual := h.get(t, "/", nil)
@@ -238,12 +236,12 @@ func TestValuesFromAgent(t *testing.T) {
 	forEachVersion(t, func(t *testing.T, version string) {
 		values := make(chan any, 1)
 
-		s := startAgent(t, func(_ context.Context, req *request.Request) error {
-			req.Actions.SetVar(action.ScopeTransaction, "allow", true)
+		s := startAgent(t, func(_ context.Context, req *spop.Request) error {
+			req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
 
 			if _, err := req.Messages.GetByName("check-request"); err == nil {
-				req.Actions.SetVar(action.ScopeTransaction, "echo", "before")
-				req.Actions = append(req.Actions, action.NewSetVar(action.ScopeTransaction, "echo", <-values))
+				req.Actions.SetVar(spop.ScopeTransaction, "echo", "before")
+				req.Actions = append(req.Actions, spop.NewSetVar(spop.ScopeTransaction, "echo", <-values))
 			}
 
 			return nil
@@ -267,7 +265,7 @@ func TestValuesFromHAProxy(t *testing.T) {
 	forEachVersion(t, func(t *testing.T, version string) {
 		var actual map[string]any
 
-		s := startAgent(t, func(_ context.Context, req *request.Request) error {
+		s := startAgent(t, func(_ context.Context, req *spop.Request) error {
 			m, err := req.Messages.GetByName("check-request")
 			if err != nil {
 				return nil
@@ -278,7 +276,7 @@ func TestValuesFromHAProxy(t *testing.T) {
 				actual[item.Name] = item.Value
 			}
 
-			req.Actions.SetVar(action.ScopeTransaction, "allow", true)
+			req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
 
 			return nil
 		})
@@ -314,9 +312,9 @@ func TestVariableNameLength(t *testing.T) {
 	forEachVersion(t, func(t *testing.T, version string) {
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
-				s := startAgent(t, func(_ context.Context, req *request.Request) error {
-					req.Actions.SetVar(action.ScopeTransaction, "allow", true)
-					req.Actions.SetVar(action.ScopeTransaction, tc.have, "value")
+				s := startAgent(t, func(_ context.Context, req *spop.Request) error {
+					req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
+					req.Actions.SetVar(spop.ScopeTransaction, tc.have, "value")
 
 					return nil
 				})
@@ -354,15 +352,15 @@ func TestHeadersBinary(t *testing.T) {
 
 		values := make(chan variable, 1)
 
-		s := startAgent(t, func(_ context.Context, req *request.Request) error {
+		s := startAgent(t, func(_ context.Context, req *spop.Request) error {
 			if _, err := req.Messages.GetByName("check-request"); err != nil {
 				return nil
 			}
 
 			v := <-values
 
-			req.Actions.SetVar(action.ScopeTransaction, "allow", true)
-			req.Actions.SetVar(action.ScopeTransaction, v.name, []byte(v.value))
+			req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
+			req.Actions.SetVar(spop.ScopeTransaction, v.name, []byte(v.value))
 
 			return nil
 		})
@@ -396,9 +394,9 @@ func TestIdentifiers(t *testing.T) {
 	forEachVersion(t, func(t *testing.T, version string) {
 		var ids []id
 
-		s := startAgent(t, func(_ context.Context, req *request.Request) error {
+		s := startAgent(t, func(_ context.Context, req *spop.Request) error {
 			ids = append(ids, id{req.StreamID, req.FrameID})
-			req.Actions.SetVar(action.ScopeTransaction, "allow", true)
+			req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
 
 			return nil
 		})
@@ -526,20 +524,20 @@ func TestRecordFixtures(t *testing.T) {
 	})
 }
 
-func answer(t *testing.T) func(context.Context, *request.Request) error {
+func answer(t *testing.T) func(context.Context, *spop.Request) error {
 	return answerCounting(t, new(atomic.Int32))
 }
 
 // answerCounting is answer, and adds one to waiting when a request with "X-Test: wait"
 // has got to the handler, so that a test knows that the request is under way.
-func answerCounting(t *testing.T, waiting *atomic.Int32) func(context.Context, *request.Request) error {
-	return func(ctx context.Context, req *request.Request) error {
+func answerCounting(t *testing.T, waiting *atomic.Int32) func(context.Context, *spop.Request) error {
+	return func(ctx context.Context, req *spop.Request) error {
 		m, err := req.Messages.GetByName("check-request")
 		if err != nil {
 			return nil
 		}
 
-		req.Actions.SetVar(action.ScopeTransaction, "allow", true)
+		req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
 
 		switch parseHeaders(t, m.KV).Get("X-Test") {
 		case "slow":
@@ -551,9 +549,9 @@ func answerCounting(t *testing.T, waiting *atomic.Int32) func(context.Context, *
 			waiting.Add(1)
 			time.Sleep(500 * time.Millisecond)
 		case "unsupported":
-			req.Actions = append(req.Actions, action.NewSetVar(action.ScopeTransaction, "echo", struct{}{}))
+			req.Actions = append(req.Actions, spop.NewSetVar(spop.ScopeTransaction, "echo", struct{}{}))
 		case "big":
-			req.Actions.SetVar(action.ScopeTransaction, "echo", strings.Repeat("a", 17000))
+			req.Actions.SetVar(spop.ScopeTransaction, "echo", strings.Repeat("a", 17000))
 		case "failed":
 			return errors.New("no such user")
 		}

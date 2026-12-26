@@ -19,11 +19,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/go-spop/spop/action"
-	"github.com/go-spop/spop/agent"
+	"github.com/go-spop/spop"
 	"github.com/go-spop/spop/headers"
-	"github.com/go-spop/spop/message"
-	"github.com/go-spop/spop/request"
 )
 
 type user struct {
@@ -41,7 +38,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	a := agent.New(handle)
+	a := spop.NewAgent(handle)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -61,7 +58,7 @@ func main() {
 		}
 	}()
 
-	if err := a.Serve(listener); err != nil && !errors.Is(err, agent.ErrShutdown) {
+	if err := a.Serve(listener); err != nil && !errors.Is(err, spop.ErrShutdown) {
 		log.Print(err)
 
 		return
@@ -72,7 +69,7 @@ func main() {
 
 // handle returns an error if something is wrong. The agent then sets txn.auth.error
 // instead of what is here. HAProxy has no txn.auth.allow, and denies the request.
-func handle(_ context.Context, req *request.Request) error {
+func handle(_ context.Context, req *spop.Request) error {
 	if m, err := req.Messages.GetByName("check-request"); err == nil {
 		return checkRequest(req, m)
 	}
@@ -85,7 +82,7 @@ func handle(_ context.Context, req *request.Request) error {
 	return checkResponse(req, m)
 }
 
-func checkRequest(req *request.Request, m *message.Message) error {
+func checkRequest(req *spop.Request, m *spop.Message) error {
 	list, err := arguments(m)
 	if err != nil {
 		return err
@@ -100,14 +97,14 @@ func checkRequest(req *request.Request, m *message.Message) error {
 
 	cookie, err := r.Cookie("session")
 	if err != nil {
-		req.Actions.SetVar(action.ScopeTransaction, "location", loginURL+"?rd="+url.QueryEscape(target))
+		req.Actions.SetVar(spop.ScopeTransaction, "location", loginURL+"?rd="+url.QueryEscape(target))
 
 		return nil
 	}
 
 	u, ok := sessions[cookie.Value]
 	if !ok {
-		req.Actions.SetVar(action.ScopeTransaction, "allow", false)
+		req.Actions.SetVar(spop.ScopeTransaction, "allow", false)
 
 		return nil
 	}
@@ -135,20 +132,20 @@ func checkRequest(req *request.Request, m *message.Message) error {
 		return err
 	}
 
-	req.Actions.SetVar(action.ScopeTransaction, "allow", true)
-	req.Actions.SetVar(action.ScopeTransaction, "request_headers", set)
-	req.Actions.SetVar(action.ScopeTransaction, "request_remove", remove)
+	req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
+	req.Actions.SetVar(spop.ScopeTransaction, "request_headers", set)
+	req.Actions.SetVar(spop.ScopeTransaction, "request_remove", remove)
 
 	// Before HAProxy 3.4 the configuration names each header.
-	req.Actions.SetVar(action.ScopeTransaction, "user", u.name)
-	req.Actions.SetVar(action.ScopeTransaction, "groups", groups)
-	req.Actions.SetVar(action.ScopeTransaction, "cookies", cookies)
+	req.Actions.SetVar(spop.ScopeTransaction, "user", u.name)
+	req.Actions.SetVar(spop.ScopeTransaction, "groups", groups)
+	req.Actions.SetVar(spop.ScopeTransaction, "cookies", cookies)
 
 	return nil
 }
 
 // checkResponse sees what the backend sent, and changes what the client gets.
-func checkResponse(req *request.Request, m *message.Message) error {
+func checkResponse(req *spop.Request, m *spop.Message) error {
 	list, err := arguments(m)
 	if err != nil {
 		return err
@@ -174,12 +171,12 @@ func checkResponse(req *request.Request, m *message.Message) error {
 		return err
 	}
 
-	req.Actions.SetVar(action.ScopeTransaction, "checked", true)
-	req.Actions.SetVar(action.ScopeTransaction, "response_remove", remove)
-	req.Actions.SetVar(action.ScopeTransaction, "response_headers", toClient)
+	req.Actions.SetVar(spop.ScopeTransaction, "checked", true)
+	req.Actions.SetVar(spop.ScopeTransaction, "response_remove", remove)
+	req.Actions.SetVar(spop.ScopeTransaction, "response_headers", toClient)
 
 	// Before HAProxy 3.4 the configuration names each header.
-	req.Actions.SetVar(action.ScopeTransaction, "cache_control", caching)
+	req.Actions.SetVar(spop.ScopeTransaction, "cache_control", caching)
 
 	return nil
 }
@@ -251,7 +248,7 @@ func without(list headers.Headers, name string) string {
 	return strings.Join(cookies, "; ")
 }
 
-func arguments(m *message.Message) (headers.Headers, error) {
+func arguments(m *spop.Message) (headers.Headers, error) {
 	data, err := m.KV.GetAs[[]byte]("headers")
 	if err != nil {
 		return nil, err

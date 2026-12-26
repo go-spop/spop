@@ -204,13 +204,13 @@ func TestGodocServerRequest(t *testing.T) {
 func TestGodocSharedRules(t *testing.T) {
 	const last = "http-request deny deny_status 503 if { var(txn.auth.error) -m found }\n"
 
-	expected, engine := readGodoc(t, filepath.Join("..", "agent", "example_client_request_headers_test.go"))
+	expected, engine := readGodoc(t, filepath.Join("..", "example_client_request_headers_test.go"))
 	expected, _, found := strings.Cut(expected, last)
 	require.True(t, found)
 
 	for _, name := range []string{"client_response", "server_request"} {
 		t.Run(name, func(t *testing.T) {
-			config, actual := readGodoc(t, filepath.Join("..", "agent", "example_"+name+"_headers_test.go"))
+			config, actual := readGodoc(t, filepath.Join("..", "example_"+name+"_headers_test.go"))
 			config, _, found := strings.Cut(config, last)
 
 			require.True(t, found)
@@ -229,7 +229,7 @@ type godoc struct {
 func forEachGodoc(t *testing.T, minimum, name string, fn func(t *testing.T, h *godoc)) {
 	t.Helper()
 
-	path := filepath.Join("..", "agent", "example_"+name+"_headers_test.go")
+	path := filepath.Join("..", "example_"+name+"_headers_test.go")
 	config, engine := readGodoc(t, path)
 	binary := buildGodoc(t, path)
 
@@ -299,10 +299,10 @@ func buildGodoc(t *testing.T, path string) string {
 	source, err := os.ReadFile(path)
 	require.NoError(t, err)
 
-	handler := regexp.MustCompile(`agent\.New\((\w+)[,)]`).FindSubmatch(source)
+	handler := regexp.MustCompile(`spop\.NewAgent\((\w+)[,)]`).FindSubmatch(source)
 	require.NotNil(t, handler)
 
-	source = bytes.Replace(source, []byte("package agent_test"), []byte("package main"), 1)
+	source = bytes.Replace(source, []byte("package spop_test"), []byte("package main"), 1)
 	source = bytes.Replace(source, []byte("import (\n"), []byte("import (\n\t\"os\"\n"), 1)
 	source = fmt.Appendf(source, godocMain, handler[1])
 

@@ -14,10 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/go-spop/spop/action"
+	"github.com/go-spop/spop"
 	"github.com/go-spop/spop/headers"
-	"github.com/go-spop/spop/payload/kv"
-	"github.com/go-spop/spop/request"
 )
 
 func TestAuth(t *testing.T) {
@@ -84,8 +82,8 @@ func TestAuth(t *testing.T) {
 	})
 }
 
-func authenticate(t *testing.T) func(context.Context, *request.Request) error {
-	return func(_ context.Context, req *request.Request) error {
+func authenticate(t *testing.T) func(context.Context, *spop.Request) error {
+	return func(_ context.Context, req *spop.Request) error {
 		if m, err := req.Messages.GetByName("check-request"); err == nil {
 			authenticateRequest(t, req, m.KV)
 
@@ -99,27 +97,27 @@ func authenticate(t *testing.T) func(context.Context, *request.Request) error {
 
 		status, err := m.KV.GetAs[int64]("status")
 		assert.NoError(t, err)
-		req.Actions.SetVar(action.ScopeTransaction, "status", status)
+		req.Actions.SetVar(spop.ScopeTransaction, "status", status)
 
 		list := parseHeaders(t, m.KV)
 		if list.Get("X-Internal") != "" {
 			remove, err := headers.NamesBytes("X-Internal")
 			assert.NoError(t, err)
-			req.Actions.SetVar(action.ScopeTransaction, "response_remove", remove)
+			req.Actions.SetVar(spop.ScopeTransaction, "response_remove", remove)
 		}
 
 		return nil
 	}
 }
 
-func authenticateRequest(t *testing.T, req *request.Request, arguments *kv.KV) {
+func authenticateRequest(t *testing.T, req *spop.Request, arguments *spop.KV) {
 	list := parseHeaders(t, arguments)
 	path, err := arguments.GetAs[string]("path")
 	assert.NoError(t, err)
 
 	switch list.Get("Cookie") {
 	case "":
-		req.Actions.SetVar(action.ScopeTransaction, "location", "https://auth.example.com/?rd="+path)
+		req.Actions.SetVar(spop.ScopeTransaction, "location", "https://auth.example.com/?rd="+path)
 	case "session=john":
 		remove, err := headers.NamesBytes("X-Forwarded-Secret")
 		assert.NoError(t, err)
@@ -130,17 +128,17 @@ func authenticateRequest(t *testing.T, req *request.Request, arguments *kv.KV) {
 		toClient, err := headers.Headers{{Name: "Set-Cookie", Value: "a=1; HttpOnly"}, {Name: "Set-Cookie", Value: "b=2"}}.Bytes()
 		assert.NoError(t, err)
 
-		req.Actions.SetVar(action.ScopeTransaction, "allow", true)
-		req.Actions.SetVar(action.ScopeTransaction, "user", "john")
-		req.Actions.SetVar(action.ScopeTransaction, "request_remove", remove)
-		req.Actions.SetVar(action.ScopeTransaction, "request_headers", toBackend)
-		req.Actions.SetVar(action.ScopeTransaction, "response_headers", toClient)
+		req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
+		req.Actions.SetVar(spop.ScopeTransaction, "user", "john")
+		req.Actions.SetVar(spop.ScopeTransaction, "request_remove", remove)
+		req.Actions.SetVar(spop.ScopeTransaction, "request_headers", toBackend)
+		req.Actions.SetVar(spop.ScopeTransaction, "response_headers", toClient)
 	default:
-		req.Actions.SetVar(action.ScopeTransaction, "allow", false)
+		req.Actions.SetVar(spop.ScopeTransaction, "allow", false)
 	}
 }
 
-func parseHeaders(t *testing.T, arguments *kv.KV) headers.Headers {
+func parseHeaders(t *testing.T, arguments *spop.KV) headers.Headers {
 	data, err := arguments.GetAs[[]byte]("headers")
 	assert.NoError(t, err)
 

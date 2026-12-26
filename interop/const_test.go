@@ -28,7 +28,7 @@ func main() {
 		panic(err)
 	}
 
-	panic(agent.New(%s).Serve(listener))
+	panic(spop.NewAgent(%s).Serve(listener))
 }
 `
 )

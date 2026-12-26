@@ -1,0 +1,143 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
+package spop
+
+import (
+	"bytes"
+	"net"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/go-spop/spop/headers"
+	"github.com/go-spop/spop/internal/frame"
+)
+
+func TestHAProxyFixtures(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		expected func(t *testing.T, f *frame.Frame)
+	}{
+		{"ShouldReadHello", "hello.bin", func(t *testing.T, f *frame.Frame) {
+			assert.Equal(t, frame.TypeHAProxyHello, f.Type)
+
+			list := listOf(t, f)
+
+			_, healthcheck := list.Get("healthcheck")
+			assert.False(t, healthcheck)
+
+			size, _ := list.Get("max-frame-size")
+			assert.Equal(t, uint32(16380), size)
+
+			engine, _ := list.Get("engine-id")
+			assert.Len(t, engine, 36)
+
+			version, _ := list.Get("supported-versions")
+			assert.Equal(t, "2.0", version)
+		}},
+		{"ShouldReadHealthCheck", "hello-healthcheck.bin", func(t *testing.T, f *frame.Frame) {
+			assert.Equal(t, frame.TypeHAProxyHello, f.Type)
+
+			list := listOf(t, f)
+
+			healthcheck, _ := list.Get("healthcheck")
+			assert.Equal(t, true, healthcheck)
+
+			_, engine := list.Get("engine-id")
+			assert.False(t, engine)
+		}},
+		{"ShouldReadNotifyWithRequest", "notify-request.bin", func(t *testing.T, f *frame.Frame) {
+			m, err := messagesOf(t, f).GetByName("check-request")
+			require.NoError(t, err)
+
+			path, _ := m.KV.Get("path")
+			assert.Equal(t, "/private?a=b", path)
+
+			src, _ := m.KV.Get("src")
+			assert.Equal(t, net.IPv4(127, 0, 0, 1).To4(), src)
+
+			absent, ok := m.KV.Get("absent")
+			assert.True(t, ok)
+			assert.Nil(t, absent)
+
+			data, _ := m.KV.Get("headers")
+			list, err := headers.Parse(data.([]byte))
+			require.NoError(t, err)
+			assert.Equal(t, "session=john", list.Get("Cookie"))
+		}},
+		{"ShouldReadNotifyWithResponse", "notify-response.bin", func(t *testing.T, f *frame.Frame) {
+			m, err := messagesOf(t, f).GetByName("check-response")
+			require.NoError(t, err)
+
+			status, _ := m.KV.Get("status")
+			assert.Equal(t, int64(200), status)
+
+			data, _ := m.KV.Get("headers")
+			list, err := headers.Parse(data.([]byte))
+			require.NoError(t, err)
+			assert.Equal(t, "secret", list.Get("X-Internal"))
+		}},
+		{"ShouldReadDisconnect", "disconnect.bin", func(t *testing.T, f *frame.Frame) {
+			assert.Equal(t, frame.TypeHAProxyDisconnect, f.Type)
+
+			list := listOf(t, f)
+
+			code, _ := list.Get("status-code")
+			assert.Equal(t, uint32(8), code)
+
+			message, _ := list.Get("message")
+			assert.Equal(t, "unsupported version", message)
+		}},
+	}
+
+	versions, err := filepath.Glob(filepath.Join("internal", "frame", "testdata", "haproxy", "*"))
+	require.NoError(t, err)
+	require.NotEmpty(t, versions)
+
+	for _, version := range versions {
+		for _, tc := range testCases {
+			t.Run(filepath.Base(version)+"/"+tc.name, func(t *testing.T) {
+				have, err := os.ReadFile(filepath.Join(version, tc.have))
+				require.NoError(t, err)
+
+				f := frame.NewFrame()
+
+				require.NoError(t, f.ReadLimit(bytes.NewReader(have), frame.MaxFrameSize, frame.FromHAProxy))
+				assert.True(t, f.IsFin())
+				tc.expected(t, f)
+
+				var actual bytes.Buffer
+
+				_, err = f.Encode(&actual)
+				require.NoError(t, err)
+				assert.Equal(t, have, actual.Bytes())
+			})
+		}
+	}
+}
+
+func messagesOf(t *testing.T, f *frame.Frame) *Messages {
+	t.Helper()
+
+	messages := NewMessages()
+	t.Cleanup(messages.Reset)
+
+	require.NoError(t, messages.UnmarshalBinary(f.Payload))
+
+	return messages
+}
+
+func listOf(t *testing.T, f *frame.Frame) *KV {
+	t.Helper()
+
+	list := NewKV()
+	require.NoError(t, list.UnmarshalBinary(f.Payload))
+
+	return list
+}
