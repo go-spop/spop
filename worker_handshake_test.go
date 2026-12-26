@@ -56,6 +56,16 @@ func TestWorkerHandshakeRejectsHello(t *testing.T) {
 			expectedStatusCodeBadVersion,
 		},
 		{
+			"ShouldRefuseNewerMajorVersion",
+			[]kvItem{{"supported-versions", "3.0"}, {"max-frame-size", uint32(16384)}, {"capabilities", "pipelining"}},
+			expectedStatusCodeBadVersion,
+		},
+		{
+			"ShouldRefuseSeveralOtherMajorVersions",
+			[]kvItem{{"supported-versions", "3.0, 1.5"}, {"max-frame-size", uint32(16384)}, {"capabilities", "pipelining"}},
+			expectedStatusCodeBadVersion,
+		},
+		{
 			"ShouldRefuseInvalidVersion",
 			[]kvItem{{"supported-versions", "banana"}, {"max-frame-size", uint32(16384)}, {"capabilities", "pipelining"}},
 			expectedStatusCodeBadVersion,
@@ -97,7 +107,9 @@ func TestWorkerHandshakeAcceptsAnnouncedVersion(t *testing.T) {
 		{"ShouldAcceptAgentVersion", "2.0"},
 		{"ShouldAcceptListWithAgentVersion", "2.0, 1.5"},
 		{"ShouldIgnoreSpaces", "  2.0 ,  1.5  "},
-		{"ShouldAcceptNewerMajorVersion", "3.0"},
+		{"ShouldAcceptNewerMinorVersion", "2.1"},
+		{"ShouldAcceptListWithNewerMajorVersion", "3.0, 2.0"},
+		{"ShouldAcceptListWithInvalidVersion", "banana, 2.0"},
 	}
 
 	for _, tc := range testCases {
