@@ -3,10 +3,6 @@
 #
 # SPDX-License-Identifier: MIT
 
-.PHONY: setup
-setup: ## Install all the build and lint dependencies
-	go get -u golang.org/x/tools/cmd/cover
-
 .PHONY: test
 test: ## Run all the tests
 	echo 'mode: atomic' > coverage.txt && go test -covermode=atomic -coverpkg=./... -coverprofile=coverage.txt -race -timeout=30s ./...
