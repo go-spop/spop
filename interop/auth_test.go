@@ -84,22 +84,22 @@ func TestAuth(t *testing.T) {
 
 func authenticate(t *testing.T) func(context.Context, *spop.Request) error {
 	return func(_ context.Context, req *spop.Request) error {
-		if m, err := req.Messages.GetByName("check-request"); err == nil {
-			authenticateRequest(t, req, m.KV)
+		if m, ok := req.Messages.Get("check-request"); ok {
+			authenticateRequest(t, req, m.Args)
 
 			return nil
 		}
 
-		m, err := req.Messages.GetByName("check-response")
-		if !assert.NoError(t, err) {
+		m, ok := req.Messages.Get("check-response")
+		if !assert.True(t, ok) {
 			return nil
 		}
 
-		status, err := m.KV.GetAs[int64]("status")
+		status, err := m.Args.GetAs[int64]("status")
 		assert.NoError(t, err)
 		req.Actions.SetVar(spop.ScopeTransaction, "status", status)
 
-		list := parseHeaders(t, m.KV)
+		list := parseHeaders(t, m.Args)
 		if list.Get("X-Internal") != "" {
 			remove, err := headers.NamesBytes("X-Internal")
 			assert.NoError(t, err)

@@ -36,7 +36,7 @@ func TestClientInitAcceptsAnAgentHello(t *testing.T) {
 		assert.NoError(t, err)
 	}()
 
-	require.NoError(t, c.Init())
+	require.NoError(t, c.Hello())
 
 	<-replied
 }
@@ -51,7 +51,7 @@ func TestClientInitReportsAnUnreadableReply(t *testing.T) {
 		assert.NoError(t, err)
 	}()
 
-	require.Error(t, c.Init())
+	require.Error(t, c.Hello())
 }
 
 func TestClientNotifyReportsAnUnreadableReply(t *testing.T) {
@@ -67,7 +67,7 @@ func TestClientNotifyReportsAnUnreadableReply(t *testing.T) {
 	require.Error(t, c.Notify())
 }
 
-func newTestClient(t *testing.T) (Client, net.Conn) {
+func newTestClient(t *testing.T) (*Client, net.Conn) {
 	t.Helper()
 
 	clientConn, agent := net.Pipe()

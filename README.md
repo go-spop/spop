@@ -47,12 +47,12 @@ if err != nil {
 }
 
 a := spop.NewAgent(func(ctx context.Context, req *spop.Request) error {
-	m, err := req.Messages.GetByName("check-request")
-	if err != nil {
-		return err
+	m, ok := req.Messages.Get("check-request")
+	if !ok {
+		return errors.New("no check-request message")
 	}
 
-	ip, err := m.KV.GetAs[net.IP]("ip")
+	ip, err := m.Args.GetAs[net.IP]("ip")
 	if err != nil {
 		return err
 	}

@@ -27,7 +27,7 @@ func FuzzKVUnmarshal(f *testing.F) {
 
 		again := NewKV()
 		require.NoError(t, again.UnmarshalBinary(encoded))
-		require.Len(t, again.Data(), len(have.Data()))
+		require.Equal(t, have.Len(), again.Len())
 
 		actual, err := again.AppendBinary(nil)
 		require.NoError(t, err)
@@ -51,7 +51,7 @@ func FuzzKVUnmarshalNB(f *testing.F) {
 			return
 		}
 
-		require.Len(t, have.Data(), int(count))
+		require.Equal(t, int(count), have.Len())
 
 		whole := NewKV()
 		require.NoError(t, whole.UnmarshalBinary(data[:n]))

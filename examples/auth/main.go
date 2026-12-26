@@ -70,13 +70,13 @@ func main() {
 // handle returns an error if something is wrong. The agent then sets txn.auth.error
 // instead of what is here. HAProxy has no txn.auth.allow, and denies the request.
 func handle(_ context.Context, req *spop.Request) error {
-	if m, err := req.Messages.GetByName("check-request"); err == nil {
+	if m, ok := req.Messages.Get("check-request"); ok {
 		return checkRequest(req, m)
 	}
 
-	m, err := req.Messages.GetByName("check-response")
-	if err != nil {
-		return err
+	m, ok := req.Messages.Get("check-response")
+	if !ok {
+		return errors.New("no check-response message")
 	}
 
 	return checkResponse(req, m)
@@ -88,7 +88,7 @@ func checkRequest(req *spop.Request, m *spop.Message) error {
 		return err
 	}
 
-	target, err := m.KV.GetAs[string]("path")
+	target, err := m.Args.GetAs[string]("path")
 	if err != nil {
 		return err
 	}
@@ -249,7 +249,7 @@ func without(list headers.Headers, name string) string {
 }
 
 func arguments(m *spop.Message) (headers.Headers, error) {
-	data, err := m.KV.GetAs[[]byte]("headers")
+	data, err := m.Args.GetAs[[]byte]("headers")
 	if err != nil {
 		return nil, err
 	}

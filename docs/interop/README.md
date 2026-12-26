@@ -53,7 +53,7 @@ By default the client does as the specification says. Only the agent of criteo n
 
 | Setting                                 | Without it                                                     |
 | --------------------------------------- | -------------------------------------------------------------- |
-| `spoptest.WithAnyInteger()`               | `Init` fails, as `max-frame-size` has the wrong type           |
+| `spoptest.WithAnyInteger()`               | `Hello` fails, as `max-frame-size` has the wrong type          |
 | `spoptest.WithCapabilities("pipelining")` | The agent closes the connection                                |
 | `spoptest.WithEngineID("…")`              | The agent closes the connection                                |
 

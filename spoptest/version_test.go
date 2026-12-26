@@ -66,7 +66,7 @@ func TestClientVersion(t *testing.T) {
 
 			c := NewClient(conn, WithSupportedVersions(tc.offered))
 
-			assert.ErrorIs(t, c.Init(), tc.expected)
+			assert.ErrorIs(t, c.Hello(), tc.expected)
 		})
 	}
 }

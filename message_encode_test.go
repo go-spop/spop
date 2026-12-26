@@ -24,7 +24,7 @@ func TestMessagesEncode(t *testing.T) {
 		{
 			"ShouldEncodeArguments",
 			func(m *Messages) {
-				kv := m.Add("auth").KV
+				kv := m.Add("auth").Args
 				kv.Add("ip", net.IPv4(192, 0, 2, 1))
 				kv.Add("cookie", nil)
 				kv.Add("ssl", true)
@@ -34,7 +34,7 @@ func TestMessagesEncode(t *testing.T) {
 		{
 			"ShouldEncodeSeveral",
 			func(m *Messages) {
-				m.Add("a").KV.Add("", "v")
+				m.Add("a").Args.Add("", "v")
 				m.Add("b")
 			},
 			"\x01a\x01\x00\x08\x01v\x01b\x00",
@@ -59,7 +59,7 @@ func TestMessagesEncode(t *testing.T) {
 
 func TestMessagesEncodeErrors(t *testing.T) {
 	messages := NewMessages()
-	kv := messages.Add("auth").KV
+	kv := messages.Add("auth").Args
 
 	for i := range 255 {
 		kv.Add(strconv.Itoa(i), nil)
@@ -74,7 +74,7 @@ func TestMessagesEncodeErrors(t *testing.T) {
 	require.ErrorIs(t, err, ErrTooManyArguments)
 
 	messages = NewMessages()
-	messages.Add("auth").KV.Add("arg", struct{}{})
+	messages.Add("auth").Args.Add("arg", struct{}{})
 
 	_, err = messages.AppendBinary(nil)
 	require.Error(t, err)

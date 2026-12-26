@@ -12,10 +12,10 @@ import (
 )
 
 // ErrVersion reports an AGENT-HELLO without a version that was offered.
-var ErrVersion = errors.New("client: the version of the agent can't be used")
+var ErrVersion = errors.New("spoptest: the version of the agent can't be used")
 
 // ErrMaxFrameSize reports an AGENT-HELLO without a max-frame-size that can be used.
-var ErrMaxFrameSize = errors.New("client: the max-frame-size of the agent can't be used")
+var ErrMaxFrameSize = errors.New("spoptest: the max-frame-size of the agent can't be used")
 
 // DisconnectError reports an AGENT-DISCONNECT frame that came instead of an
 // answer. The status codes are those of SPOE section 3.5.

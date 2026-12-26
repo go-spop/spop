@@ -26,7 +26,7 @@ Tested with `client`, against an agent that returns each argument as a variable:
 
 #### Spec violations
 
-- **A disconnect of HAProxy isn't answered,** and the connection stays open until HAProxy closes it. `spoptest.Stop` waits until the
+- **A disconnect of HAProxy isn't answered,** and the connection stays open until HAProxy closes it. `Client.Disconnect` waits until the
   deadline of its connection, so set one first.
 
   **Spec violation:** the agent replies with AGENT-DISCONNECT and closes the connection: [SPOE Section 3.2.8](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L956).

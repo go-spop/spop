@@ -14,7 +14,7 @@ import (
 // implements [encoding.BinaryAppender].
 func (m *Messages) AppendBinary(buf []byte) ([]byte, error) {
 	for _, message := range *m {
-		args := len(message.KV.Data())
+		args := len(message.Args.m)
 		if args > maxArgs {
 			return nil, fmt.Errorf("%w: %q has %d", ErrTooManyArguments, message.Name, args)
 		}
@@ -27,7 +27,7 @@ func (m *Messages) AppendBinary(buf []byte) ([]byte, error) {
 
 		var err error
 
-		if buf, err = message.KV.AppendBinary(buf); err != nil {
+		if buf, err = message.Args.AppendBinary(buf); err != nil {
 			return nil, err
 		}
 	}

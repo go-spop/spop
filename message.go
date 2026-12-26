@@ -8,12 +8,12 @@ package spop
 // Message is one "spoe-message": its name and its arguments.
 type Message struct {
 	Name string
-	KV   *KV
+	Args *KV
 }
 
 func newMessage() *Message {
 	m := &Message{
-		KV: acquireKV(),
+		Args: acquireKV(),
 	}
 
 	return m
@@ -34,6 +34,6 @@ func releaseMessage(m *Message) {
 func (m *Message) Reset() {
 	m.Name = ""
 
-	releaseKV(m.KV)
-	m.KV = acquireKV()
+	releaseKV(m.Args)
+	m.Args = acquireKV()
 }

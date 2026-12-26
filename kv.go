@@ -7,6 +7,7 @@ package spop
 
 import (
 	"fmt"
+	"iter"
 
 	"github.com/go-spop/spop/internal/varint"
 )
@@ -22,47 +23,59 @@ func releaseKV(kv *KV) {
 	kvPool.Put(kv)
 }
 
-// Item is a KV-NAME and its KV-VALUE.
-type Item struct {
-	Name  string
-	Value any
+// kvEntry is a KV-NAME and its KV-VALUE.
+type kvEntry struct {
+	name  string
+	value any
 }
 
 // KV is a KV-LIST, in the order of the frame.
 type KV struct {
-	m []Item
+	m []kvEntry
 }
 
 // NewKV returns an empty list.
 func NewKV() *KV {
 	kv := &KV{
-		m: make([]Item, 0),
+		m: make([]kvEntry, 0),
 	}
 
 	return kv
 }
 
-// Data returns the items.
-func (kv *KV) Data() []Item {
-	return kv.m
+// All returns an iterator over the names and values of the items, in the order of the
+// frame.
+func (kv *KV) All() iter.Seq2[string, any] {
+	return func(yield func(string, any) bool) {
+		for i := range kv.m {
+			if !yield(kv.m[i].name, kv.m[i].value) {
+				return
+			}
+		}
+	}
+}
+
+// Len returns the number of items.
+func (kv *KV) Len() int {
+	return len(kv.m)
 }
 
 // Reset removes all items.
 func (kv *KV) Reset() {
-	kv.m = make([]Item, 0)
+	kv.m = make([]kvEntry, 0)
 }
 
 // Add appends an item.
 func (kv *KV) Add(key string, value any) {
-	kv.m = append(kv.m, Item{key, value})
+	kv.m = append(kv.m, kvEntry{key, value})
 }
 
 // Get returns the value of the first item called key, and whether there is one.
 // The value of an item that HAProxy had nothing to put in is nil.
 func (kv *KV) Get(key string) (any, bool) {
 	for i := range kv.m {
-		if kv.m[i].Name == key {
-			return kv.m[i].Value, true
+		if kv.m[i].name == key {
+			return kv.m[i].value, true
 		}
 	}
 
@@ -73,7 +86,7 @@ func (kv *KV) Get(key string) (any, bool) {
 // ErrNotFound if there is no such item, and ErrType if its value is something else,
 // which includes one that HAProxy had nothing to put in.
 //
-//	path, err := m.KV.GetAs[string]("path")
+//	path, err := m.Args.GetAs[string]("path")
 func (kv *KV) GetAs[T Decoded](key string) (T, error) {
 	var zero T
 
@@ -99,10 +112,10 @@ func (kv *KV) AppendBinary(dst []byte) ([]byte, error) {
 	)
 
 	for _, item := range kv.m {
-		dst = append(dst, length[:varint.PutUvarint(length[:], uint64(len(item.Name)))]...)
-		dst = append(dst, item.Name...)
+		dst = append(dst, length[:varint.PutUvarint(length[:], uint64(len(item.name)))]...)
+		dst = append(dst, item.name...)
 
-		if dst, _, err = encodeTypedData(item.Value, dst); err != nil {
+		if dst, _, err = encodeTypedData(item.value, dst); err != nil {
 			return nil, err
 		}
 	}
@@ -142,7 +155,7 @@ func (kv *KV) UnmarshalBinary(buf []byte) error {
 
 		buf = buf[n:]
 
-		kv.m = append(kv.m, Item{key, value})
+		kv.m = append(kv.m, kvEntry{key, value})
 	}
 
 	return nil
@@ -190,7 +203,7 @@ func (kv *KV) unmarshalNB(buf []byte, count int) (int, error) {
 		buf = buf[n:]
 		readBytes += n
 
-		kv.m = append(kv.m, Item{key, value})
+		kv.m = append(kv.m, kvEntry{key, value})
 	}
 
 	return readBytes, nil

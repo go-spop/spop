@@ -23,7 +23,8 @@ import (
 // less, not even the frame to disconnect with could be sent.
 const minFrameSize = 256
 
-// Client is a simple client for spop protocol, this should only be used for testing purpose.
+// Client is the HAProxy side of one connection to an agent. It sends one frame at a
+// time and waits for the answer.
 type Client struct {
 	conn   net.Conn
 	reader io.Reader
@@ -33,9 +34,9 @@ type Client struct {
 	maxFrameSize uint32
 }
 
-// NewClient create a new Client for an established connection.
-func NewClient(conn net.Conn, options ...Option) Client {
-	c := Client{
+// NewClient returns a Client for conn, which is already connected to the agent.
+func NewClient(conn net.Conn, options ...Option) *Client {
+	c := &Client{
 		conn:   conn,
 		reader: bufio.NewReader(conn),
 		// Section 3.2.4 requires the "Major.Minor" format, not a bare major.
@@ -49,8 +50,9 @@ func NewClient(conn net.Conn, options ...Option) Client {
 	return c
 }
 
-// Init initialize the client by sending the HAProxyHello frame.
-func (c *Client) Init() error {
+// Hello sends the HAPROXY-HELLO frame and checks the AGENT-HELLO that answers it. It
+// returns a DisconnectError if the agent disconnects instead.
+func (c *Client) Hello() error {
 	list := spop.NewKV()
 
 	list.Add("supported-versions", c.hello.versions)
@@ -265,8 +267,9 @@ func (c *Client) Send(streamID, frameID uint64, messages *spop.Messages) (spop.A
 	return actions, nil
 }
 
-// Stop the client by sending HAProxyDisconnect frame.
-func (c *Client) Stop() error {
+// Disconnect sends the HAPROXY-DISCONNECT frame and waits for the AGENT-DISCONNECT
+// that answers it. It doesn't close the connection.
+func (c *Client) Disconnect() error {
 	list := spop.NewKV()
 
 	list.Add("status-code", uint32(0))

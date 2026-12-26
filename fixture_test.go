@@ -53,32 +53,32 @@ func TestHAProxyFixtures(t *testing.T) {
 			assert.False(t, engine)
 		}},
 		{"ShouldReadNotifyWithRequest", "notify-request.bin", func(t *testing.T, f *frame.Frame) {
-			m, err := messagesOf(t, f).GetByName("check-request")
-			require.NoError(t, err)
+			m, ok := messagesOf(t, f).Get("check-request")
+			require.True(t, ok)
 
-			path, _ := m.KV.Get("path")
+			path, _ := m.Args.Get("path")
 			assert.Equal(t, "/private?a=b", path)
 
-			src, _ := m.KV.Get("src")
+			src, _ := m.Args.Get("src")
 			assert.Equal(t, net.IPv4(127, 0, 0, 1).To4(), src)
 
-			absent, ok := m.KV.Get("absent")
+			absent, ok := m.Args.Get("absent")
 			assert.True(t, ok)
 			assert.Nil(t, absent)
 
-			data, _ := m.KV.Get("headers")
+			data, _ := m.Args.Get("headers")
 			list, err := headers.Parse(data.([]byte))
 			require.NoError(t, err)
 			assert.Equal(t, "session=john", list.Get("Cookie"))
 		}},
 		{"ShouldReadNotifyWithResponse", "notify-response.bin", func(t *testing.T, f *frame.Frame) {
-			m, err := messagesOf(t, f).GetByName("check-response")
-			require.NoError(t, err)
+			m, ok := messagesOf(t, f).Get("check-response")
+			require.True(t, ok)
 
-			status, _ := m.KV.Get("status")
+			status, _ := m.Args.Get("status")
 			assert.Equal(t, int64(200), status)
 
-			data, _ := m.KV.Get("headers")
+			data, _ := m.Args.Get("headers")
 			list, err := headers.Parse(data.([]byte))
 			require.NoError(t, err)
 			assert.Equal(t, "secret", list.Get("X-Internal"))
