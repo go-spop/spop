@@ -5,7 +5,7 @@
 package spop
 
 import (
-	"net"
+	"net/netip"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -41,7 +41,7 @@ func TestActionMarshalWireBytes(t *testing.T) {
 		},
 		{
 			"ShouldMarshalSetVarWithIPv4Value",
-			NewSetVar(ScopeSession, "client", net.ParseIP("192.0.2.1")),
+			NewSetVar(ScopeSession, "client", netip.MustParseAddr("192.0.2.1")),
 			[]byte{
 				0x01,
 				0x03,
@@ -52,7 +52,7 @@ func TestActionMarshalWireBytes(t *testing.T) {
 		},
 		{
 			"ShouldMarshalSetVarWithIPv6Value",
-			NewSetVar(ScopeSession, "client", net.ParseIP("2001:db8::1")),
+			NewSetVar(ScopeSession, "client", netip.MustParseAddr("2001:db8::1")),
 			[]byte{
 				0x01,
 				0x03,

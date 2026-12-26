@@ -8,7 +8,7 @@ package spop
 import (
 	"bytes"
 	"fmt"
-	"net"
+	"net/netip"
 
 	"github.com/go-spop/spop/internal/varint"
 )
@@ -17,7 +17,7 @@ import (
 // number of bytes appended.
 //
 // It takes nil, bool, int32, uint32, int, int64, uint, uint64, string, []byte
-// and [net.IP].
+// and [netip.Addr].
 func encodeTypedData(data any, buf []byte) ([]byte, int, error) {
 	size := len(buf)
 
@@ -51,10 +51,10 @@ func encodeTypedData(data any, buf []byte) ([]byte, int, error) {
 	case []byte:
 		buf = appendVarint(append(buf, typeBinary), uint64(len(v)))
 		buf = append(buf, v...)
-	case net.IP:
+	case netip.Addr:
 		var err error
 
-		if buf, err = appendIP(buf, v); err != nil {
+		if buf, err = appendAddr(buf, v); err != nil {
 			return nil, 0, err
 		}
 	default:
@@ -71,26 +71,24 @@ func appendVarint(buf []byte, n uint64) []byte {
 	return append(buf, b[:varint.PutUvarint(b[:], n)]...)
 }
 
-// appendIP appends ip to buf with its type.
+// appendAddr appends addr to buf with its type.
 //
-// Which type an address takes is decided by the address, not by the width of
-// the [net.IP] holding it: [net.ParseIP] keeps an IPv4 address in the 16-byte
-// v4-in-v6 form, and section 3.1's IN_ADDR is 4 bytes. To4 returns nil for
-// anything that is not an IPv4 address, which is what separates the two cases.
-func appendIP(buf []byte, ip net.IP) ([]byte, error) {
-	if v4 := ip.To4(); v4 != nil {
-		return append(append(buf, typeIPv4), v4...), nil
-	}
+// Section 3.1 has IPV4 with the 4 bytes of an IN_ADDR and IPV6 with the 16 bytes of an
+// IN_ADDR6. An IPv4-mapped IPv6 address is an IPv6 address and is sent as one. A zone
+// has no place in either, and is left out.
+func appendAddr(buf []byte, addr netip.Addr) ([]byte, error) {
+	switch {
+	case addr.Is4():
+		v4 := addr.As4()
 
-	// To16 accepts the 4-byte form too, so the IPv4 case above has to come
-	// first. What reaches here is a genuine IPv6 address or a net.IP of a length
-	// section 3.1 has no type for, including the nil one.
-	v6 := ip.To16()
-	if v6 == nil {
-		return nil, fmt.Errorf("%w: %d bytes", ErrInvalidIP, len(ip))
-	}
+		return append(append(buf, typeIPv4), v4[:]...), nil
+	case addr.Is6():
+		v6 := addr.As16()
 
-	return append(append(buf, typeIPv6), v6...), nil
+		return append(append(buf, typeIPv6), v6[:]...), nil
+	default:
+		return nil, ErrInvalidAddr
+	}
 }
 
 // decodeTypedData returns the TYPED-DATA at the start of buf and the number of bytes it
@@ -110,9 +108,9 @@ func decodeTypedData(buf []byte) (data any, n int, err error) {
 	case typeInt32, typeUInt32, typeInt64, typeUInt64:
 		data, n, err = decodeInteger(t, buf[1:])
 	case typeIPv4:
-		data, n, err = decodeIP(buf[1:], net.IPv4len)
+		data, n, err = decodeAddr(buf[1:], 4)
 	case typeIPv6:
-		data, n, err = decodeIP(buf[1:], net.IPv6len)
+		data, n, err = decodeAddr(buf[1:], 16)
 	case typeString, typeBinary:
 		data, n, err = decodeBytes(t, buf[1:])
 	default:
@@ -141,12 +139,14 @@ func decodeInteger(t byte, buf []byte) (any, int, error) {
 	}
 }
 
-func decodeIP(buf []byte, size int) (any, int, error) {
+func decodeAddr(buf []byte, size int) (any, int, error) {
 	if len(buf) < size {
 		return nil, 0, ErrDecodingBufferTooSmall
 	}
 
-	return net.IP(bytes.Clone(buf[:size])), size, nil
+	addr, _ := netip.AddrFromSlice(buf[:size])
+
+	return addr, size, nil
 }
 
 func decodeBytes(t byte, buf []byte) (any, int, error) {
