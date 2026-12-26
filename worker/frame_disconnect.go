@@ -7,6 +7,7 @@ package worker
 
 import (
 	"bytes"
+	"fmt"
 
 	"github.com/go-spop/spop/frame"
 )
@@ -45,4 +46,19 @@ func (w *worker) sendAgentDisconnect(statusCode uint32, message string) error {
 	}
 
 	return w.conn.WriteFrame(buf.Bytes())
+}
+
+// logDisconnect logs why HAProxy ends the connection, unless nothing is wrong.
+// Section 3.2.8 has it say so in the frame, which is the only place where a frame
+// of this agent that HAProxy refused shows up.
+func (w *worker) logDisconnect(f *frame.Frame) {
+	code, _ := f.KV.Get("status-code")
+	if code == statusCodeNormal {
+		return
+	}
+
+	message, _ := f.KV.Get("message")
+
+	// Both are what the peer sent, and could have a line break to add a line to the log.
+	w.logger.Errorf("HAProxy closed the connection: %q", fmt.Sprintf("status code %v: %v", code, message))
 }

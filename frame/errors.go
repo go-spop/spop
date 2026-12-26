@@ -13,3 +13,9 @@ var ErrAbortWithoutFin = errors.New("frame: ABORT set without FIN")
 // ErrFrameTooBig reports a frame whose declared length is above the maximum the
 // reader was given. Section 3.5 reserves status code 3 for this condition.
 var ErrFrameTooBig = errors.New("frame is too big")
+
+// ErrFragmented reports a frame without the FIN flag, which is a fragment of a
+// payload. Section 3.2: "The payload fragmentation was removed and is now
+// deprecated. It means the FIN flag must be set on all frames." Section 3.5 has
+// status code 10 for it.
+var ErrFragmented = errors.New("frame: FIN is not set and payload fragmentation is not supported")

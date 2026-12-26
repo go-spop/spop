@@ -328,6 +328,9 @@ func (w *worker) run() error {
 				case errors.Is(err, frame.ErrFrameTooBig):
 					w.disconnect(statusCodeFrameTooBig, err.Error())
 
+				case errors.Is(err, frame.ErrFragmented):
+					w.disconnect(statusCodeFragmentation, err.Error())
+
 				// Anything else Read rejects is a malformed frame.
 				default:
 					w.disconnect(statusCodeInvalidFrame, "invalid frame received")
@@ -405,7 +408,12 @@ func (w *worker) dispatch(f *frame.Frame) (transferred bool, done bool, err erro
 			return false, false, fmt.Errorf("worker not ready, but got HAProxyDisconnect frame")
 		}
 
-		if err := w.sendAgentDisconnect(statusCodeNormal, "connection closed by server"); err != nil {
+		err := w.sendAgentDisconnect(statusCodeNormal, "connection closed by server")
+
+		// Only now, so that a slow logger doesn't keep the peer waiting.
+		w.logDisconnect(f)
+
+		if err != nil {
 			return false, false, fmt.Errorf("error send AgentDisconnect frame: %v", err)
 		}
 
