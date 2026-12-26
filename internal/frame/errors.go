@@ -10,6 +10,10 @@ import "errors"
 // docs/SPOE.txt:718: "When it is set, the FIN bit must also be set.".
 var ErrAbortWithoutFin = errors.New("frame: ABORT set without FIN")
 
+// ErrInvalid reports a frame that isn't as section 3.2 has it, apart from what the
+// other errors here are for.
+var ErrInvalid = errors.New("invalid frame")
+
 // ErrFrameTooBig reports a frame whose declared length is above the maximum the
 // reader was given. Section 3.5 reserves status code 3 for this condition.
 var ErrFrameTooBig = errors.New("frame is too big")

@@ -58,7 +58,7 @@ func (w *worker) processNotify(streamID, frameID uint64, messages Messages) {
 		// which fails the request at once.
 		w.logger.Warn("ack frame can't be sent", "error", err)
 
-		w.disconnect(statusCodeIOError, err.Error())
+		w.disconnect(StatusIO, err.Error())
 		w.close()
 	}
 }
@@ -161,7 +161,7 @@ func (w *worker) logFailed(ctx context.Context, msg string, req *Request, err er
 func errorCode(err error) (code int64) {
 	defer func() {
 		if recover() != nil {
-			code = errorCodeAgent + int64(statusCodeUnknown)
+			code = errorCodeAgent + int64(StatusUnknown)
 		}
 	}()
 
@@ -170,10 +170,10 @@ func errorCode(err error) (code int64) {
 	}
 
 	if errors.Is(err, frame.ErrFrameTooBig) {
-		return errorCodeAgent + int64(statusCodeFrameTooBig)
+		return errorCodeAgent + int64(StatusTooBig)
 	}
 
-	return errorCodeAgent + int64(statusCodeUnknown)
+	return errorCodeAgent + int64(StatusUnknown)
 }
 
 // notify is the STREAM-ID and the FRAME-ID of a NOTIFY, which section 3.2.7 has its

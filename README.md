@@ -139,7 +139,7 @@ Legend: ✅ supported, ❌ not supported.
 | [Section 3.2.8: Disconnects](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L956)        |   ✅   | In both directions, with the reason in the log                                   |
 | [Section 3.3: Events and messages](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1002) |   ✅   | Also with `send-spoe-group`                                                      |
 | [Section 3.4: Actions](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1053)             |   ✅   | `SetVar` and `UnsetVar` in all scopes                                            |
-| [Section 3.5: Errors](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1102)              |   ✅   |                                                                                  |
+| [Section 3.5: Errors](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1102)              |   ✅   | `spop.Status` has the codes, and each error is reported with its own             |
 | Headers of the client and the backend                                                                 |   ✅   | Package `headers`. To set those that HAProxy has no rule for needs HAProxy 3.4   |
 | Fragmentation and `async`                                                                             |   ❌   | HAProxy 3.1 removed both                                                         |
 

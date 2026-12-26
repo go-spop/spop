@@ -6,7 +6,6 @@ package spoptest
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/go-spop/spop"
 )
@@ -17,26 +16,12 @@ var ErrVersion = errors.New("spoptest: the version of the agent can't be used")
 // ErrMaxFrameSize reports an AGENT-HELLO without a max-frame-size that can be used.
 var ErrMaxFrameSize = errors.New("spoptest: the max-frame-size of the agent can't be used")
 
-// DisconnectError reports an AGENT-DISCONNECT frame that came instead of an
-// answer. The status codes are those of SPOE section 3.5.
-type DisconnectError struct {
-	StatusCode uint32
-	Message    string
-}
-
-func newDisconnectError(list *spop.KV) *DisconnectError {
+// newDisconnectError returns what an AGENT-DISCONNECT frame says, which came instead
+// of an answer.
+func newDisconnectError(list *spop.KV) *spop.DisconnectError {
 	// What is missing or has another type is left at zero.
 	code, _ := list.GetAs[uint32]("status-code")
 	message, _ := list.GetAs[string]("message")
 
-	return &DisconnectError{StatusCode: code, Message: message}
+	return &spop.DisconnectError{Status: spop.Status(code), Message: message}
 }
-
-// Error implements error.
-func (e *DisconnectError) Error() string {
-	return fmt.Sprintf("the agent disconnected with status code %d: %s", e.StatusCode, e.Message)
-}
-
-var (
-	_ error = (*DisconnectError)(nil)
-)
