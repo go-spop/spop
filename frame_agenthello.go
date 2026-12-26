@@ -44,5 +44,5 @@ func (w *worker) sendAgentHello(agreed negotiated) error {
 		return fmt.Errorf("marshaling error: %w", err)
 	}
 
-	return w.conn.WriteFrame(buf)
+	return w.out.send(buf)
 }

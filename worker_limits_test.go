@@ -46,16 +46,13 @@ func TestWorkerMaxInFlightBlocksTheNextNotify(t *testing.T) {
 
 		release <- struct{}{}
 
-		assertNoEntry(t, entered)
-
-		readAck(t, reader)
-
 		awaitEntries(t, entered, 1)
 
 		release <- struct{}{}
 
 		release <- struct{}{}
 
+		readAck(t, reader)
 		readAck(t, reader)
 		readAck(t, reader)
 	})

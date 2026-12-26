@@ -27,6 +27,10 @@ const (
 // per pipelined NOTIFY.
 const DefaultMaxInFlight = 20
 
+// writerQueue is how many frames can wait to be written on a connection before a
+// handler has to wait with its answer.
+const writerQueue = 32
+
 // Accept backoff bounds, matching [net/http.Server.Serve]. A temporary accept
 // error is usually the descriptor table filling up, and retrying it as fast as
 // the CPU allows pins a core on top of the exhaustion that caused it;
