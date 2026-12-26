@@ -381,7 +381,7 @@ func (w *worker) readFailed(err error) error {
 		w.disconnect(statusCodeInvalidFrame, "invalid frame received")
 	}
 
-	return fmt.Errorf("error read frame: %v", err)
+	return fmt.Errorf("error read frame: %w", err)
 }
 
 func (w *worker) run() error {
@@ -400,7 +400,7 @@ func (w *worker) run() error {
 				return nil
 			}
 
-			return fmt.Errorf("error set read deadline: %v", err)
+			return fmt.Errorf("error set read deadline: %w", err)
 		}
 
 		if err := f.ReadLimit(buf, w.frameLimit(), frame.FromHAProxy); err != nil {
@@ -458,7 +458,7 @@ func (w *worker) dispatch(f *frame.Frame) (transferred bool, done bool, err erro
 			// The AGENT-HELLO could not be written, so an AGENT-DISCONNECT
 			// cannot be either. Section 3.2.3's "error during the HELLO
 			// handshake" sequence is unreachable once the socket is failing.
-			return false, false, fmt.Errorf("error send AgentHello frame: %v", err)
+			return false, false, fmt.Errorf("error send AgentHello frame: %w", err)
 		}
 
 		if f.Healthcheck {
@@ -481,7 +481,7 @@ func (w *worker) dispatch(f *frame.Frame) (transferred bool, done bool, err erro
 		w.logDisconnect(f)
 
 		if err != nil {
-			return false, false, fmt.Errorf("error send AgentDisconnect frame: %v", err)
+			return false, false, fmt.Errorf("error send AgentDisconnect frame: %w", err)
 		}
 
 		return false, true, nil

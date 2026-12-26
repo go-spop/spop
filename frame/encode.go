@@ -90,7 +90,11 @@ func (f *Frame) Encode(dest io.Writer) (n int, err error) {
 	binary.BigEndian.PutUint32(buf.Bytes()[:frameLengthPrefix], f.Len)
 
 	n, err = dest.Write(buf.Bytes())
-	if err != nil || n != buf.Len() {
+	if err == nil && n != buf.Len() {
+		err = io.ErrShortWrite
+	}
+
+	if err != nil {
 		// n is what dest actually took, so a caller can tell a frame that never
 		// left from one cut short. %w keeps the writer's own error reachable by
 		// errors.Is.

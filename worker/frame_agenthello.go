@@ -41,7 +41,7 @@ func (w *worker) sendAgentHello(agreed negotiated) error {
 
 	_, err = agentHello.Encode(buf)
 	if err != nil {
-		return fmt.Errorf("marshaling error: %v", err)
+		return fmt.Errorf("marshaling error: %w", err)
 	}
 
 	return w.conn.WriteFrame(buf.Bytes())
