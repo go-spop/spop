@@ -28,7 +28,7 @@ func TestWorkerIdleTimeout(t *testing.T) {
 		expected []frame.Type
 	}{
 		{"ShouldWaitForHandler", nil, []frame.Type{frame.TypeAgentAck, frame.TypeAgentDisconnect}},
-		{"ShouldNotWaitInsideFrame", []byte{0x00, 0x00}, []frame.Type{frame.TypeAgentDisconnect}},
+		{"ShouldWaitForHandlerInsideFrame", []byte{0x00, 0x00}, []frame.Type{frame.TypeAgentAck, frame.TypeAgentDisconnect}},
 	}
 
 	for _, tc := range testCases {

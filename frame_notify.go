@@ -18,8 +18,8 @@ func (w *worker) processNotify(streamID, frameID uint64, messages Messages) {
 	defer w.inflight.Done()
 
 	defer func() {
-		// In this order, so that awaitFrame sees one or the other.
-		w.acked.Store(true)
+		// In this order, so that idleExpired sees one or the other.
+		w.touch()
 		w.owed.Add(-1)
 	}()
 

@@ -16,6 +16,7 @@ import (
 	"os"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/go-spop/spop/internal/frame"
@@ -35,9 +36,8 @@ type timeouts struct {
 	Handshake time.Duration
 
 	// Idle closes a connection that has carried no frame in either direction for
-	// this long, and can take up to twice as long to do so. One that still has a
-	// handler running isn't idle: it stays open until the handler returns, however
-	// long that takes.
+	// this long. One that still has a handler running isn't idle: it stays open
+	// until the handler returns, however long that takes.
 	Idle time.Duration
 
 	// Write bounds a single payload write. Applied by transport.Conn.
@@ -157,10 +157,18 @@ type worker struct {
 	inflight sync.WaitGroup
 
 	// owed counts the same handlers for the idle timeout, which has to look at the
-	// number instead of waiting for it, and acked is set when an ACK has gone out
-	// since it last did.
-	owed  atomic.Int32
-	acked atomic.Bool
+	// number instead of waiting for it, and active is when a frame was last read or
+	// an ACK last written, in nanoseconds of the Unix epoch.
+	owed   atomic.Int32
+	active atomic.Int64
+
+	// handshake and idle are the timers of the two timeouts, each nil without one.
+	// timedOut is set by the one that expires, under timerMu, which also has the
+	// handshake timer see whether the handshake is over.
+	handshake *time.Timer
+	idle      *time.Timer
+	timerMu   sync.Mutex
+	timedOut  bool
 
 	// slots bounds the NOTIFY handlers running at once. Nil when unlimited: a
 	// send on a nil channel blocks forever, which is the exact opposite of
@@ -219,15 +227,81 @@ func (w *worker) frameLimit() uint32 {
 	return w.maxFrameSize
 }
 
-// readTimeout is the handshake bound until the HELLO completes and the idle
-// bound afterwards, which is how one deadline serves both of section 2.2's
-// directives.
-func (w *worker) readTimeout() time.Duration {
-	if !w.ready {
-		return w.timeouts.Handshake
+// expire ends the wait for a frame, which is how a timeout reaches the read loop: the
+// read fails as it does for a drain, and timedOut tells the two apart. Nothing sets
+// a later deadline afterwards, so it can't be missed.
+func (w *worker) expire() {
+	if err := w.conn.SetReadDeadline(time.Now()); err != nil && !w.conn.IsClosed() {
+		w.logger.Warn("end the wait for a frame", "error", err)
+	}
+}
+
+// handshakeExpired is what the timer of the handshake calls. Section 2.2 has HAProxy
+// give up on a HELLO after "timeout hello", and this is the same for the agent.
+func (w *worker) handshakeExpired() {
+	w.timerMu.Lock()
+
+	if w.ready {
+		w.timerMu.Unlock()
+
+		return
 	}
 
-	return w.timeouts.Idle
+	w.timedOut = true
+	w.timerMu.Unlock()
+
+	w.expire()
+}
+
+// idleExpired is what the timer of the idle timeout calls. A connection that still
+// owes an ACK isn't idle, and neither is one that had a frame or an ACK since the
+// timer was set: it then waits for what is left.
+func (w *worker) idleExpired() {
+	// In this order, which is the reverse of the one a handler finishes in. It
+	// writes active before it is no longer owed, so one that finishes right now is
+	// either still counted, or has written active by the time it is read.
+	w.timerMu.Lock()
+	defer w.timerMu.Unlock()
+
+	if w.owed.Load() > 0 {
+		w.idle.Reset(w.timeouts.Idle)
+
+		return
+	}
+
+	if left := w.timeouts.Idle - time.Since(time.Unix(0, w.active.Load())); left > 0 {
+		w.idle.Reset(left)
+
+		return
+	}
+
+	w.timedOut = true
+
+	w.expire()
+}
+
+// touch records that a frame was read or an ACK written, for the idle timeout.
+func (w *worker) touch() {
+	w.active.Store(time.Now().UnixNano())
+}
+
+// handshaken records that the handshake is over, which stops its timeout and starts
+// the idle one.
+func (w *worker) handshaken() {
+	w.touch()
+
+	w.timerMu.Lock()
+	defer w.timerMu.Unlock()
+
+	w.ready = true
+
+	if w.handshake != nil {
+		w.handshake.Stop()
+	}
+
+	if w.timeouts.Idle > 0 {
+		w.idle = time.AfterFunc(w.timeouts.Idle, w.idleExpired)
+	}
 }
 
 // shuttingDown reports whether the agent has begun draining. A nil done channel
@@ -293,74 +367,6 @@ func (w *worker) drain() error {
 	return nil
 }
 
-// armReadDeadline bounds the next frame read. A zero timeout clears any
-// deadline rather than setting one in the past.
-func (w *worker) armReadDeadline() error {
-	// A drain that began while this loop was between reads: catching it here is
-	// a fast path that saves the syscall of arming a deadline this loop would
-	// only have to expire again. It is not what closes the shutdown-wakeup
-	// race; every interleaving this check catches is also caught by the
-	// post-arm check below, which is the load-bearing one.
-	if w.shuttingDown() {
-		return w.conn.SetReadDeadline(time.Now())
-	}
-
-	var err error
-	if d := w.readTimeout(); d > 0 {
-		err = w.conn.SetReadDeadline(time.Now().Add(d))
-	} else {
-		err = w.conn.SetReadDeadline(time.Time{})
-	}
-
-	if err != nil {
-		return err
-	}
-
-	// Re-check after arming: Shutdown's poke can land between the check above
-	// and the SetReadDeadline just done, and the arm above; Idle == 0 arms
-	// time.Time{}, an idle timeout arms a later deadline; would silently
-	// erase or outlast that poke, parking this read with no way to wake it.
-	// Agent.Shutdown closes `done` strictly before it pokes any connection's
-	// deadline, so that ordering guarantees a poke able to land here already
-	// has `done` closed, which is exactly what this second check observes. Do
-	// not delete this as redundant with the check above: it is what makes the
-	// poke's wakeup reliable rather than racy.
-	if w.shuttingDown() {
-		return w.conn.SetReadDeadline(time.Now())
-	}
-
-	return nil
-}
-
-// awaitFrame arms the read deadline and waits for the next frame to begin.
-//
-// A connection that still owes an ACK, or has just sent one, isn't idle, so the
-// idle timeout starts over for as long as that is the case. It can only do so
-// here, where nothing of the frame has been read yet: a frame that began to arrive
-// has to be complete by the deadline. What else goes wrong is left to the read
-// that follows, which runs into the same.
-func (w *worker) awaitFrame(buf *bufio.Reader) error {
-	for {
-		if err := w.armReadDeadline(); err != nil {
-			return err
-		}
-
-		_, err := buf.Peek(1)
-		if !errors.Is(err, os.ErrDeadlineExceeded) || w.shuttingDown() {
-			return nil
-		}
-
-		// In this order, which is the reverse of the one a handler finishes in. It
-		// sets acked before it is no longer owed, so one that finishes right now is
-		// either still counted, or has set acked by the time it is taken.
-		owed := w.owed.Load()
-
-		if acked := w.acked.Swap(false); !acked && owed == 0 {
-			return nil
-		}
-	}
-}
-
 // readFailed tells the peer why the connection ends, if it is still there, and
 // returns the error to log.
 func (w *worker) readFailed(err error) error {
@@ -373,9 +379,9 @@ func (w *worker) readFailed(err error) error {
 	case w.conn.IsClosed():
 		return nil
 
-	// A drain wakes the read loop the same way an idle timeout does, so the flag
-	// is what tells them apart. A shutdown must never report itself as section
-	// 3.5's code 2.
+	// A drain wakes the read loop the same way a timeout does, so the flag is what
+	// tells them apart. A shutdown must never report itself as section 3.5's code
+	// 2, also not when a timeout expired at the same moment.
 	case errors.Is(err, os.ErrDeadlineExceeded) && w.shuttingDown():
 		return w.drain()
 
@@ -399,6 +405,20 @@ func (w *worker) readFailed(err error) error {
 	return fmt.Errorf("error read frame: %w", err)
 }
 
+// stopTimers stops the timers of the two timeouts as the connection ends.
+func (w *worker) stopTimers() {
+	w.timerMu.Lock()
+	defer w.timerMu.Unlock()
+
+	if w.handshake != nil {
+		w.handshake.Stop()
+	}
+
+	if w.idle != nil {
+		w.idle.Stop()
+	}
+}
+
 func (w *worker) run() error {
 	defer w.cancel()
 	defer w.close()
@@ -409,18 +429,31 @@ func (w *worker) run() error {
 	// the next one is read into it.
 	f := frame.NewFrame()
 
+	if w.timeouts.Handshake > 0 {
+		w.handshake = time.AfterFunc(w.timeouts.Handshake, w.handshakeExpired)
+	}
+
+	defer w.stopTimers()
+
 	for {
-		if err := w.awaitFrame(buf); err != nil {
-			if w.conn.IsClosed() {
+		// Without a deadline: the timers of the two timeouts and Shutdown end the
+		// wait by setting one that has passed.
+		if _, err := buf.Peek(1); err != nil {
+			// The peer closed the connection between two frames, and did not wait
+			// for what it had been sent to arrive. HAProxy does so when it stops.
+			// There is nobody left to tell, and nothing went wrong here.
+			if errors.Is(err, syscall.ECONNRESET) {
 				return nil
 			}
 
-			return fmt.Errorf("error set read deadline: %w", err)
+			return w.readFailed(err)
 		}
 
 		if err := f.ReadLimit(buf, w.frameLimit(), frame.FromHAProxy); err != nil {
 			return w.readFailed(err)
 		}
+
+		w.touch()
 
 		done, err := w.dispatch(f)
 		if err != nil {
@@ -504,7 +537,7 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 			return true, nil
 		}
 
-		w.ready = true
+		w.handshaken()
 
 		return false, nil
 
