@@ -38,6 +38,17 @@ func WithIdleTimeout(d time.Duration) Option {
 	return func(a *Agent) { a.timeouts.Idle = d }
 }
 
+// WithHandlerTimeout bounds how long a handler has for one request, from when it
+// is called: its context expires after d. Zero, the default, disables it.
+//
+// A handler has to return when its context is done, as the agent can't stop it. The
+// error of the context then fails the request, and the variable for errors is 1, as
+// it is when "timeout processing" of the spoe-agent expires (SPOE section 2.2). Set
+// it below that timeout, after which HAProxy doesn't wait for the answer anymore.
+func WithHandlerTimeout(d time.Duration) Option {
+	return func(a *Agent) { a.timeouts.Handler = d }
+}
+
 // WithWriteTimeout bounds a single payload write. Zero disables it.
 func WithWriteTimeout(d time.Duration) Option {
 	return func(a *Agent) { a.timeouts.Write = d }
@@ -92,7 +103,8 @@ func WithMaxConnections(n int) Option {
 // Use the name that "option set-on-error" of the spoe-agent has (SPOE section 2.2). The
 // rules for errors of HAProxy then apply to those of the agent too. The value is 259 if
 // the actions were too large for a frame, and 355 for anything else, which is what HAProxy
-// sets if an agent disconnects with these errors.
+// sets if an agent disconnects with these errors. It is 1 if the error is
+// [context.DeadlineExceeded], which is what HAProxy sets when it has waited too long.
 //
 // Keep the name short. If the answer that sets it doesn't fit in a frame, nothing can be
 // sent for a request that failed, and the connection is closed as it was before.
@@ -126,7 +138,7 @@ func WithLogger(logger *slog.Logger) Option {
 // NewAgent returns an Agent that calls handler for every NOTIFY frame. The frame is
 // acknowledged when it returns, with the actions of the request.
 func NewAgent(handler Handler, opts ...Option) *Agent {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancelCause(context.Background())
 
 	agent := &Agent{
 		handler: handler,
@@ -175,7 +187,7 @@ type Agent struct {
 	// every handler still running, which is what lets the force close at grace
 	// expiry stop work rather than orphan it.
 	ctx    context.Context
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 
 	// done is closed when the drain begins. Workers leave their read loops on
 	// it.
@@ -423,14 +435,14 @@ func (agent *Agent) Shutdown(ctx context.Context) error {
 		// its worker (a connection the peer already closed cancels its
 		// handlers immediately rather than waiting for them), so this only
 		// releases the context's own resources.
-		agent.cancel()
+		agent.cancel(ErrShutdown)
 
 		return nil
 
 	case <-ctx.Done():
 		// Cancel before closing, so a handler that watches its context gets the
 		// signal a moment ahead of its socket dying.
-		agent.cancel()
+		agent.cancel(ErrShutdown)
 		agent.closeAll()
 
 		return ctx.Err()

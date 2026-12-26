@@ -99,8 +99,9 @@ func newTestWorker(t *testing.T) *worker {
 
 	go func() { _, _ = io.Copy(io.Discard, client) }()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
+	ctx, cancel := context.WithCancelCause(context.Background())
+
+	t.Cleanup(func() { cancel(nil) })
 
 	w := &worker{
 		conn:    transport.NewConn(server),

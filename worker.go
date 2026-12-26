@@ -40,6 +40,9 @@ type timeouts struct {
 	// until the handler returns, however long that takes.
 	Idle time.Duration
 
+	// Handler bounds how long a handler has for one request. Zero is no limit.
+	Handler time.Duration
+
 	// Write bounds a single payload write. Applied by transport.Conn.
 	Write time.Duration
 }
@@ -84,7 +87,7 @@ func serve(conn *transport.Conn, cfg connConfig) {
 		base = context.Background()
 	}
 
-	ctx, cancel := context.WithCancel(base)
+	ctx, cancel := context.WithCancelCause(base)
 
 	log := cfg.Logger
 	if log == nil {
@@ -177,10 +180,11 @@ type worker struct {
 	logger   *slog.Logger
 	timeouts timeouts
 
-	// ctx is cancelled as run exits. A handler still working on a connection
-	// that has gone is computing a result nobody can receive.
+	// ctx is cancelled as run exits, with ErrConnectionClosed as its cause. A
+	// handler still working on a connection that has gone is computing a result
+	// nobody can receive.
 	ctx    context.Context
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 
 	done <-chan struct{}
 }
@@ -471,7 +475,7 @@ func (w *worker) stopTimers() {
 }
 
 func (w *worker) run() error {
-	defer w.cancel()
+	defer w.cancel(ErrConnectionClosed)
 	defer w.close()
 
 	// Before the close: what waits to be written still is, as is the AGENT-HELLO of
