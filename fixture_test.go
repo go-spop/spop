@@ -6,7 +6,7 @@ package spop
 
 import (
 	"bytes"
-	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"testing"
@@ -60,7 +60,7 @@ func TestHAProxyFixtures(t *testing.T) {
 			assert.Equal(t, "/private?a=b", path)
 
 			src, _ := m.Args.Get("src")
-			assert.Equal(t, net.IPv4(127, 0, 0, 1).To4(), src)
+			assert.Equal(t, netip.MustParseAddr("127.0.0.1"), src)
 
 			absent, ok := m.Args.Get("absent")
 			assert.True(t, ok)

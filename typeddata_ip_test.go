@@ -5,37 +5,37 @@
 package spop
 
 import (
-	"net"
+	"net/netip"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestEncodeIP(t *testing.T) {
+func TestEncodeAddr(t *testing.T) {
 	testCases := []struct {
 		name     string
-		have     net.IP
+		have     netip.Addr
 		expected []byte
 	}{
 		{
-			"ShouldEncodeFourByteIPv4",
-			net.IP{192, 0, 2, 1},
-			[]byte{typeIPv4, 192, 0, 2, 1},
-		},
-		{
-			"ShouldEncodeIPv4InIPv6FormAsIPv4",
-			net.ParseIP("192.0.2.1"),
+			"ShouldEncodeIPv4",
+			netip.MustParseAddr("192.0.2.1"),
 			[]byte{typeIPv4, 192, 0, 2, 1},
 		},
 		{
 			"ShouldEncodeIPv4Broadcast",
-			net.IPv4bcast,
+			netip.MustParseAddr("255.255.255.255"),
 			[]byte{typeIPv4, 255, 255, 255, 255},
 		},
 		{
+			"ShouldEncodeIPv4Unspecified",
+			netip.IPv4Unspecified(),
+			[]byte{typeIPv4, 0, 0, 0, 0},
+		},
+		{
 			"ShouldEncodeIPv6",
-			net.ParseIP("2001:db8::1"),
+			netip.MustParseAddr("2001:db8::1"),
 			[]byte{
 				typeIPv6,
 				0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0,
@@ -44,10 +44,28 @@ func TestEncodeIP(t *testing.T) {
 		},
 		{
 			"ShouldEncodeIPv6Loopback",
-			net.IPv6loopback,
+			netip.IPv6Loopback(),
 			[]byte{
 				typeIPv6,
 				0, 0, 0, 0, 0, 0, 0, 0,
+				0, 0, 0, 0, 0, 0, 0, 0x01,
+			},
+		},
+		{
+			"ShouldEncodeIPv4MappedAsIPv6",
+			netip.MustParseAddr("::ffff:192.0.2.1"),
+			[]byte{
+				typeIPv6,
+				0, 0, 0, 0, 0, 0, 0, 0,
+				0, 0, 0xff, 0xff, 192, 0, 2, 1,
+			},
+		},
+		{
+			"ShouldEncodeIPv6WithoutZone",
+			netip.MustParseAddr("fe80::1%eth0"),
+			[]byte{
+				typeIPv6,
+				0xfe, 0x80, 0, 0, 0, 0, 0, 0,
 				0, 0, 0, 0, 0, 0, 0, 0x01,
 			},
 		},
@@ -63,15 +81,16 @@ func TestEncodeIP(t *testing.T) {
 	}
 }
 
-func TestEncodeIPRoundTrip(t *testing.T) {
+func TestEncodeAddrRoundTrip(t *testing.T) {
 	testCases := []struct {
 		name     string
-		have     net.IP
-		expected net.IP
+		have     netip.Addr
+		expected netip.Addr
 	}{
-		{"ShouldRoundTripIPv4", net.IP{192, 0, 2, 1}, net.IP{192, 0, 2, 1}},
-		{"ShouldRoundTripIPv4InIPv6Form", net.ParseIP("192.0.2.1"), net.IP{192, 0, 2, 1}},
-		{"ShouldRoundTripIPv6", net.ParseIP("2001:db8::1"), net.ParseIP("2001:db8::1")},
+		{"ShouldRoundTripIPv4", netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.1")},
+		{"ShouldRoundTripIPv6", netip.MustParseAddr("2001:db8::1"), netip.MustParseAddr("2001:db8::1")},
+		{"ShouldRoundTripIPv4Mapped", netip.MustParseAddr("::ffff:192.0.2.1"), netip.MustParseAddr("::ffff:192.0.2.1")},
+		{"ShouldRoundTripWithoutZone", netip.MustParseAddr("fe80::1%eth0"), netip.MustParseAddr("fe80::1")},
 	}
 
 	for _, tc := range testCases {
@@ -79,34 +98,46 @@ func TestEncodeIPRoundTrip(t *testing.T) {
 			buf, _, err := encodeTypedData(tc.have, make([]byte, 0))
 			require.NoError(t, err)
 
-			decoded, n, err := decodeTypedData(buf)
+			actual, n, err := decodeTypedData(buf)
 			require.NoError(t, err)
 			assert.Equal(t, len(buf), n)
-
-			actual, ok := decoded.(net.IP)
-			require.True(t, ok, "expected a net.IP, got %T", decoded)
-			assert.True(t, actual.Equal(tc.expected))
-			assert.Equal(t, []byte(tc.expected), []byte(actual))
+			assert.Equal(t, tc.expected, actual)
 		})
 	}
 }
 
-func TestEncodeIPRejectsMalformedAddresses(t *testing.T) {
+func TestEncodeAddrRefusesZero(t *testing.T) {
 	testCases := []struct {
-		name string
-		have net.IP
+		name     string
+		have     netip.Addr
+		expected error
 	}{
-		{"ShouldRefuseNil", nil},
-		{"ShouldRefuseEmpty", net.IP{}},
-		{"ShouldRefuseThreeBytes", net.IP{192, 0, 2}},
-		{"ShouldRefuseFiveBytes", net.IP{192, 0, 2, 1, 1}},
-		{"ShouldRefuseSeventeenBytes", make(net.IP, 17)},
+		{"ShouldRefuseZeroAddr", netip.Addr{}, ErrInvalidAddr},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			_, _, err := encodeTypedData(tc.have, make([]byte, 0))
-			assert.ErrorIs(t, err, ErrInvalidIP)
+			assert.ErrorIs(t, err, tc.expected)
+		})
+	}
+}
+
+func TestDecodeAddrTruncated(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     []byte
+		expected error
+	}{
+		{"ShouldRefuseIPv4WithoutBytes", []byte{typeIPv4}, ErrDecodingBufferTooSmall},
+		{"ShouldRefuseIPv4WithThreeBytes", []byte{typeIPv4, 192, 0, 2}, ErrDecodingBufferTooSmall},
+		{"ShouldRefuseIPv6WithFifteenBytes", append([]byte{typeIPv6}, make([]byte, 15)...), ErrDecodingBufferTooSmall},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := decodeTypedData(tc.have)
+			assert.ErrorIs(t, err, tc.expected)
 		})
 	}
 }

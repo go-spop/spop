@@ -5,7 +5,7 @@
 package spop
 
 import (
-	"net"
+	"net/netip"
 	"strconv"
 	"testing"
 
@@ -25,7 +25,7 @@ func TestMessagesEncode(t *testing.T) {
 			"ShouldEncodeArguments",
 			func(m *Messages) {
 				kv := m.Add("auth").Args
-				kv.Add("ip", net.IPv4(192, 0, 2, 1))
+				kv.Add("ip", netip.MustParseAddr("192.0.2.1"))
 				kv.Add("cookie", nil)
 				kv.Add("ssl", true)
 			},
