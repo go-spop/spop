@@ -173,6 +173,7 @@ func NewAgent(handler Handler, opts ...Option) *Agent {
 		ctx:          ctx,
 		cancel:       cancel,
 		done:         make(chan struct{}),
+		drained:      make(chan struct{}),
 		conns:        make(map[*transport.Conn]struct{}),
 	}
 
@@ -216,6 +217,10 @@ type Agent struct {
 	// done is closed when the drain begins. Workers leave their read loops on
 	// it.
 	done chan struct{}
+
+	// drained is closed when the worker of every connection has returned, which
+	// each Shutdown waits for.
+	drained chan struct{}
 
 	mu        sync.Mutex
 	draining  bool
@@ -365,21 +370,8 @@ func (agent *Agent) Serve(listener net.Listener) error {
 		c := transport.NewConn(conn)
 		c.SetWriteTimeout(agent.timeouts.Write)
 
-		if !agent.track(c) {
-			agent.releaseConn()
-
-			// The drain began between Accept and here. This connection has not
-			// shaken hands, so there is nothing to say goodbye to.
-			if err := c.Close(); err != nil {
-				agent.log().Warn("close connection", "error", err)
-			}
-
-			return ErrShutdown
-		}
-
-		go func() {
+		tracked := agent.track(c, func() {
 			defer agent.releaseConn()
-			defer agent.forget(c)
 
 			serve(c, connConfig{
 				Handler:       agent.handler,
@@ -392,7 +384,18 @@ func (agent *Agent) Serve(listener net.Listener) error {
 				Done:          agent.done,
 				BaseContext:   agent.ctx,
 			})
-		}()
+		})
+		if !tracked {
+			agent.releaseConn()
+
+			// The drain began between Accept and here. This connection has not
+			// shaken hands, so there is nothing to say goodbye to.
+			if err := c.Close(); err != nil {
+				agent.log().Warn("close connection", "error", err)
+			}
+
+			return ErrShutdown
+		}
 	}
 }
 
@@ -410,26 +413,40 @@ func (agent *Agent) Serve(listener net.Listener) error {
 // past the grace period.
 //
 // Serve returns ErrShutdown as soon as the listener closes; it does not wait
-// for the drain. Calling Shutdown more than once is a no-op after the first.
+// for the drain. Every call of Shutdown does, for as long as its own ctx allows:
+// the one whose grace period expires first closes the connections for all.
 func (agent *Agent) Shutdown(ctx context.Context) error {
 	agent.mu.Lock()
-	if agent.draining {
-		agent.mu.Unlock()
-		return nil
+
+	// Only the first call begins the drain. One after it waits for the same.
+	first := !agent.draining
+
+	var (
+		listeners []net.Listener
+		conns     []*transport.Conn
+	)
+
+	if first {
+		// Set before anything else, and under the same mutex track takes. That is
+		// what keeps a connection from being counted once the wait below began. It
+		// also establishes the ordering the deadline poke below depends on: this
+		// close happens-before any poke, so a read loop that the poke wakes sees
+		// `done` closed, and takes it for the drain that it is and not for a
+		// timeout.
+		agent.draining = true
+		close(agent.done)
+
+		listeners = agent.listeners
+		agent.listeners = nil
+
+		conns = agent.liveConns()
+
+		go func() {
+			agent.wg.Wait()
+			close(agent.drained)
+		}()
 	}
 
-	// Set before anything else, and under the same mutex track takes. That is
-	// what keeps wg.Add from racing the wg.Wait below. It also establishes the
-	// ordering the deadline poke below depends on: this close happens-before
-	// any poke, so a read loop that the poke wakes sees `done` closed, and takes
-	// it for the drain that it is and not for a timeout.
-	agent.draining = true
-	close(agent.done)
-
-	listeners := agent.listeners
-	agent.listeners = nil
-
-	conns := agent.liveConns()
 	agent.mu.Unlock()
 
 	for _, l := range listeners {
@@ -447,15 +464,8 @@ func (agent *Agent) Shutdown(ctx context.Context) error {
 		}
 	}
 
-	drained := make(chan struct{})
-
-	go func() {
-		agent.wg.Wait()
-		close(drained)
-	}()
-
 	select {
-	case <-drained:
+	case <-agent.drained:
 		// Every handler has either returned on its own or been cancelled by
 		// its worker (a connection the peer already closed cancels its
 		// handlers immediately rather than waiting for them), so this only
@@ -497,9 +507,10 @@ func (agent *Agent) closeAll() {
 	}
 }
 
-// track registers a connection so Shutdown can reach it, reporting false once
-// the drain has begun.
-func (agent *Agent) track(c *transport.Conn) bool {
+// track registers a connection so Shutdown can reach it, and has serve called for
+// it, which Shutdown waits for. It reports false once the drain has begun, and serve
+// is not called then.
+func (agent *Agent) track(c *transport.Conn, serve func()) bool {
 	agent.mu.Lock()
 	defer agent.mu.Unlock()
 
@@ -508,19 +519,24 @@ func (agent *Agent) track(c *transport.Conn) bool {
 	}
 
 	agent.conns[c] = struct{}{}
-	agent.wg.Add(1)
+
+	agent.wg.Go(func() {
+		// So that the roster doesn't grow with connections the peer closed long
+		// ago.
+		defer agent.forget(c)
+
+		serve()
+	})
 
 	return true
 }
 
-// forget deregisters a connection whose worker has finished, so the roster does
-// not grow with connections the peer closed long ago.
+// forget deregisters a connection whose worker has finished.
 func (agent *Agent) forget(c *transport.Conn) {
 	agent.mu.Lock()
-	delete(agent.conns, c)
-	agent.mu.Unlock()
+	defer agent.mu.Unlock()
 
-	agent.wg.Done()
+	delete(agent.conns, c)
 }
 
 func (agent *Agent) addListener(l net.Listener) bool {

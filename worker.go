@@ -14,7 +14,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -114,18 +113,11 @@ func serve(conn *transport.Conn, cfg connConfig) {
 
 		ctx:    ctx,
 		cancel: cancel,
-		done:   cfg.Done,
 	}
 
 	w.out = newWriter(conn, w.writeFailed)
 
-	// Nil when unlimited. Built here rather than in the literal because a
-	// non-positive value must leave it nil, not produce a zero-capacity
-	// channel that would block on the first acquire.
-	if cfg.MaxInFlight > 0 {
-		w.slots = make(chan struct{}, cfg.MaxInFlight)
-		w.backlog = make(chan struct{}, cfg.MaxInFlight)
-	}
+	w.requests.init(ctx, cfg.Done, cfg.MaxInFlight)
 
 	if err := w.run(); err != nil {
 		log.Warn("connection failed", "error", err)
@@ -134,7 +126,6 @@ func serve(conn *transport.Conn, cfg connConfig) {
 
 type worker struct {
 	conn          *transport.Conn
-	ready         bool
 	engineID      string
 	handler       Handler
 	errorVariable string
@@ -154,38 +145,22 @@ type worker struct {
 	// one that would come after it.
 	out *writer
 
-	// inflight counts the NOTIFY handlers dispatched from this connection. Add
-	// is only ever called from the read-loop goroutine and Wait runs in that
-	// same goroutine once the loop has stopped, so the WaitGroup reuse race
-	// cannot occur; not by careful locking, but by construction.
-	inflight sync.WaitGroup
+	// requests has the NOTIFY frames that are not answered yet.
+	requests inflight
 
-	// owed counts the same handlers for the idle timeout, which has to look at the
-	// number instead of waiting for it, and active is when a frame was last read or
-	// an ACK last written, in nanoseconds of the Unix epoch.
-	owed   atomic.Int32
+	// state is where the connection is: one of the states of const.go. The read
+	// loop and the timer of the handshake both change it, so only one of them ends
+	// the handshake.
+	state atomic.Int32
+
+	// active is when a frame was last read or an ACK last given to the writer, in
+	// nanoseconds of the Unix epoch, for the idle timeout.
 	active atomic.Int64
 
 	// handshake and idle are the timers of the two timeouts, each nil without one.
-	// timedOut is set by the one that expires, under timerMu, which also has the
-	// handshake timer see whether the handshake is over.
+	// Both are there before the first frame is read.
 	handshake *time.Timer
 	idle      *time.Timer
-	timerMu   sync.Mutex
-	timedOut  bool
-
-	// slots bounds the NOTIFY handlers running at once, and backlog the NOTIFY
-	// frames that were read and wait for one of the slots. Both are nil when
-	// unlimited: a send on a nil channel blocks forever, which is the exact
-	// opposite of disabled, so every use goes through admit, acquireSlot and
-	// releaseSlot and their explicit nil checks.
-	//
-	// Kept alongside inflight rather than replacing it. They are not
-	// redundant: these channels provide a bounded acquire, the WaitGroup
-	// provides wait-for-zero, and drain needs the latter. Faking wait-for-zero
-	// by acquiring all N slots breaks the moment the limit is disabled.
-	slots   chan struct{}
-	backlog chan struct{}
 
 	// logger has the address of the peer, and its engine-id once it has said so.
 	logger   *slog.Logger
@@ -196,8 +171,6 @@ type worker struct {
 	// nobody can receive.
 	ctx    context.Context
 	cancel context.CancelCauseFunc
-
-	done <-chan struct{}
 }
 
 func (w *worker) close() {
@@ -244,8 +217,8 @@ func (w *worker) frameLimit() uint32 {
 }
 
 // expire ends the wait for a frame, which is how a timeout reaches the read loop: the
-// read fails as it does for a drain, and timedOut tells the two apart. Nothing sets
-// a later deadline afterwards, so it can't be missed.
+// read fails as it does for a drain, which is told apart by whether there is one.
+// Nothing sets a later deadline afterwards, so it can't be missed.
 func (w *worker) expire() {
 	if err := w.conn.SetReadDeadline(time.Now()); err != nil && !w.conn.IsClosed() {
 		w.logger.Warn("end the wait for a frame", "error", err)
@@ -253,33 +226,26 @@ func (w *worker) expire() {
 }
 
 // handshakeExpired is what the timer of the handshake calls. Section 2.2 has HAProxy
-// give up on a HELLO after "timeout hello", and this is the same for the agent.
+// give up on a HELLO after "timeout hello", and this is the same for the agent. It
+// does nothing if the handshake was over first.
 func (w *worker) handshakeExpired() {
-	w.timerMu.Lock()
-
-	if w.ready {
-		w.timerMu.Unlock()
-
-		return
+	if w.state.CompareAndSwap(stateHandshake, stateExpired) {
+		w.expire()
 	}
-
-	w.timedOut = true
-	w.timerMu.Unlock()
-
-	w.expire()
 }
 
 // idleExpired is what the timer of the idle timeout calls. A connection that still
 // owes an ACK isn't idle, and neither is one that had a frame or an ACK since the
 // timer was set: it then waits for what is left.
 func (w *worker) idleExpired() {
-	// In this order, which is the reverse of the one a handler finishes in. It
-	// writes active before it is no longer owed, so one that finishes right now is
-	// either still counted, or has written active by the time it is read.
-	w.timerMu.Lock()
-	defer w.timerMu.Unlock()
+	if w.state.Load() != stateReady {
+		return
+	}
 
-	if w.owed.Load() > 0 {
+	// In this order, which is the reverse of the one a handler finishes in. It
+	// writes active before it is no longer pending, so one that finishes right now
+	// is either still counted, or has written active by the time it is read.
+	if w.requests.pending() > 0 {
 		w.idle.Reset(w.timeouts.Idle)
 
 		return
@@ -291,136 +257,46 @@ func (w *worker) idleExpired() {
 		return
 	}
 
-	w.timedOut = true
-
 	w.expire()
 }
 
-// touch records that a frame was read or an ACK written, for the idle timeout.
+// touch records that a frame was read or an ACK given to the writer, for the idle
+// timeout.
 func (w *worker) touch() {
 	w.active.Store(time.Now().UnixNano())
 }
 
 // handshaken records that the handshake is over, which stops its timeout and starts
-// the idle one.
-func (w *worker) handshaken() {
+// the idle one. It reports false if the timeout of the handshake was first, which it
+// stays then.
+func (w *worker) handshaken() bool {
 	w.touch()
 
-	w.timerMu.Lock()
-	defer w.timerMu.Unlock()
-
-	w.ready = true
+	if !w.state.CompareAndSwap(stateHandshake, stateReady) {
+		return false
+	}
 
 	if w.handshake != nil {
 		w.handshake.Stop()
 	}
 
-	if w.timeouts.Idle > 0 {
-		w.idle = time.AfterFunc(w.timeouts.Idle, w.idleExpired)
+	if w.idle != nil {
+		w.idle.Reset(w.timeouts.Idle)
 	}
+
+	return true
 }
 
-// shuttingDown reports whether the agent has begun draining. A nil done channel
-// blocks forever, so the default branch is taken and the answer is false.
+// shuttingDown reports whether the agent has begun draining.
 func (w *worker) shuttingDown() bool {
-	select {
-	case <-w.done:
-		return true
-	default:
-		return false
-	}
-}
-
-// admit takes a place in the backlog for a NOTIFY that was read, which it has until
-// its handler has a slot. It blocks while the backlog is full, and reports false if a
-// drain began first.
-//
-// Backpressure rather than rejection: SPOP has no per-stream refusal. An ACK
-// carries actions only, and section 3.5's status codes travel in an
-// AGENT-DISCONNECT, which is connection-level and terminal, so there is no way
-// to tell HAProxy "this one NOTIFY is refused". The choice is between slowing
-// down and hanging up, and hanging up discards in-flight ACKs for what is
-// usually a transient spike.
-//
-// The read loop doesn't wait for a slot, so that a connection at its limit still
-// reads: it sees a HAPROXY-DISCONNECT, a peer that has gone, and takes part in its
-// own shutdown. It only stops when the backlog is full as well, which is when the
-// peer has sent twice as many as may run. A worker parked here is not reading, so
-// HAProxy's own "max-waiting-frames" (section 2.2) throttles it, and only room in
-// the backlog or a drain wakes it.
-func (w *worker) admit() bool {
-	if w.backlog == nil {
-		return true
-	}
-
-	// A drain that has already begun wins over room that happens to be there: the
-	// select below picks at random when both are ready.
-	if w.shuttingDown() {
-		return false
-	}
-
-	select {
-	case w.backlog <- struct{}{}:
-		return true
-	case <-w.done:
-		return false
-	}
-}
-
-// acquireSlot takes an in-flight slot for a NOTIFY that was admitted, blocking while
-// the connection is at its limit, and gives its place in the backlog to another.
-// Reports false if a drain began first, or if the connection ended: the NOTIFY is
-// not answered then.
-func (w *worker) acquireSlot() bool {
-	if w.slots == nil {
-		return true
-	}
-
-	defer func() { <-w.backlog }()
-
-	// A drain that has already begun wins over a slot that happens to be free, as
-	// does the end of the connection: the select below picks at random when both
-	// are ready, which would make "a NOTIFY parked on a slot is never dispatched" a
-	// coin flip. Checked again with the slot, for one that began in between.
-	if w.over() {
-		return false
-	}
-
-	select {
-	case w.slots <- struct{}{}:
-		if w.over() {
-			<-w.slots
-
-			return false
-		}
-
-		return true
-	case <-w.done:
-		return false
-	case <-w.ctx.Done():
-		return false
-	}
-}
-
-// over reports whether no handler is to start anymore: the agent has begun draining,
-// or the connection has ended.
-func (w *worker) over() bool {
-	return w.shuttingDown() || w.ctx.Err() != nil
-}
-
-func (w *worker) releaseSlot() {
-	if w.slots == nil {
-		return
-	}
-
-	<-w.slots
+	return w.requests.draining()
 }
 
 // drain finishes the work already dispatched, lets its ACKs out, and says
 // goodbye. Section 3.2.9 requires the socket to close just after that frame,
 // which run's deferred close does.
 func (w *worker) drain() error {
-	w.inflight.Wait()
+	w.requests.wait()
 	w.disconnect(StatusNormal, "agent is shutting down")
 
 	return nil
@@ -489,10 +365,10 @@ func (w *worker) flush() {
 	}
 }
 
-// stopTimers stops the timers of the two timeouts as the connection ends.
+// stopTimers stops the timers of the two timeouts as the connection ends. One that
+// is called right now finds the state, and does nothing.
 func (w *worker) stopTimers() {
-	w.timerMu.Lock()
-	defer w.timerMu.Unlock()
+	w.state.Store(stateClosed)
 
 	if w.handshake != nil {
 		w.handshake.Stop()
@@ -516,6 +392,13 @@ func (w *worker) run() error {
 	// One frame for all that are read. What a handler gets of it is decoded before
 	// the next one is read into it.
 	f := frame.NewFrame()
+
+	// Not started yet. It is here before the handshake, so that nothing but the read
+	// loop sets it.
+	if w.timeouts.Idle > 0 {
+		w.idle = time.AfterFunc(w.timeouts.Idle, w.idleExpired)
+		w.idle.Stop()
+	}
 
 	if w.timeouts.Handshake > 0 {
 		w.handshake = time.AfterFunc(w.timeouts.Handshake, w.handshakeExpired)
@@ -591,7 +474,7 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 
 	switch f.Type {
 	case frame.TypeHAProxyHello:
-		if w.ready {
+		if w.state.Load() == stateReady {
 			w.disconnect(StatusInvalid, "unexpected HAProxyHello frame, handshake already completed")
 			return false, fmt.Errorf("worker already ready, but got HAProxyHello frame")
 		}
@@ -625,12 +508,16 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 			return true, nil
 		}
 
-		w.handshaken()
+		// The timeout expired as the HELLO was answered. The next read fails with
+		// it, unless a frame is already here, so it is the same without one.
+		if !w.handshaken() {
+			return true, w.readFailed(os.ErrDeadlineExceeded)
+		}
 
 		return false, nil
 
 	case frame.TypeHAProxyDisconnect:
-		if !w.ready {
+		if w.state.Load() != stateReady {
 			w.disconnect(StatusInvalid, "unexpected HAProxyDisconnect frame before the handshake")
 			return false, fmt.Errorf("worker not ready, but got HAProxyDisconnect frame")
 		}
@@ -647,20 +534,19 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 		return true, nil
 
 	case frame.TypeNotify:
-		if !w.ready {
+		if w.state.Load() != stateReady {
 			w.disconnect(StatusInvalid, "unexpected Notify frame before the handshake")
 
 			return false, fmt.Errorf("worker not ready, but got Notify frame")
 		}
 
-		if !w.admit() {
+		if !w.requests.admit() {
 			// The drain began while this NOTIFY waited for room. Not dispatching
 			// it is the same policy as for one arriving after the drain starts.
 			return true, w.drain()
 		}
 
-		w.inflight.Add(1)
-		w.owed.Add(1)
+		w.requests.add()
 
 		go w.processNotify(f.StreamID, f.FrameID, messages)
 

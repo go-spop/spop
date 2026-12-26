@@ -9,9 +9,12 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"os"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/internal/frame"
 	"github.com/go-spop/spop/internal/transport"
@@ -75,17 +78,95 @@ func TestWorkerDispatch(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newTestWorker(t)
-			w.ready = tc.ready
+			if tc.ready {
+				w.state.Store(stateReady)
+			}
 
 			f := frame.NewFrame()
 			tc.have(f)
 
 			done, err := w.dispatch(f)
 
-			w.inflight.Wait()
+			w.requests.wait()
 
 			assert.Equal(t, tc.done, done)
 			assert.Equal(t, tc.err, err != nil, "actual error: %v", err)
+		})
+	}
+}
+
+func TestWorkerHandshakeEndsOnce(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     func(w *worker) bool
+		expected int32
+		ready    bool
+		woken    bool
+	}{
+		{"ShouldBeReadyWhenHandshakeIsOver", func(w *worker) bool { return w.handshaken() }, stateReady, true, false},
+		{"ShouldStayReadyWhenTimeoutIsLate", func(w *worker) bool {
+			ready := w.handshaken()
+
+			w.handshakeExpired()
+
+			return ready
+		}, stateReady, true, false},
+		{"ShouldExpireWhenTimeoutIsFirst", func(w *worker) bool {
+			w.handshakeExpired()
+
+			return false
+		}, stateExpired, false, true},
+		{"ShouldStayExpiredWhenHandshakeIsLate", func(w *worker) bool {
+			w.handshakeExpired()
+
+			return w.handshaken()
+		}, stateExpired, false, true},
+		{"ShouldNotBeIdleBeforeHandshake", func(w *worker) bool {
+			w.idleExpired()
+
+			return false
+		}, stateHandshake, false, false},
+		{"ShouldNotExpireOnceClosed", func(w *worker) bool {
+			w.stopTimers()
+			w.handshakeExpired()
+			w.idleExpired()
+
+			return w.handshaken()
+		}, stateClosed, false, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			client, server := net.Pipe()
+
+			t.Cleanup(func() { client.Close() })
+
+			w := &worker{conn: transport.NewConn(server), logger: slog.New(slog.DiscardHandler)}
+
+			assert.Equal(t, tc.ready, tc.have(w))
+			assert.Equal(t, tc.expected, w.state.Load())
+
+			read := make(chan error, 1)
+
+			go func() {
+				_, err := w.conn.Reader().Read(make([]byte, 1))
+				read <- err
+			}()
+
+			if tc.woken {
+				require.ErrorIs(t, <-read, os.ErrDeadlineExceeded)
+
+				return
+			}
+
+			select {
+			case err := <-read:
+				require.FailNow(t, "the wait for a frame ended", "with %v", err)
+			case <-time.After(20 * time.Millisecond):
+			}
+
+			require.NoError(t, client.Close())
+			require.ErrorIs(t, <-read, io.EOF)
 		})
 	}
 }

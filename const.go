@@ -27,6 +27,15 @@ const (
 // per pipelined NOTIFY.
 const DefaultMaxInFlight = 20
 
+// The states of a connection, in the order that it goes through them. It is
+// stateExpired in place of stateReady if the handshake took too long.
+const (
+	stateHandshake int32 = iota
+	stateReady
+	stateExpired
+	stateClosed
+)
+
 // writerQueue is how many frames can wait to be written on a connection before a
 // handler has to wait with its answer.
 const writerQueue = 32
