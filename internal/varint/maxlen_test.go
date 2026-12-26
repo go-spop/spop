@@ -30,18 +30,16 @@ func TestMaxLenIsSufficient(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			buf := make([]byte, MaxLen)
+			buf := AppendUvarint(nil, tc.have)
+			require.LessOrEqual(t, len(buf), MaxLen)
 
-			n := PutUvarint(buf, tc.have)
-			require.GreaterOrEqual(t, n, 0)
-
-			actual, read := Uvarint(buf[:n])
-			assert.Equal(t, n, read)
+			actual, read := Uvarint(buf)
+			assert.Equal(t, len(buf), read)
 			assert.Equal(t, tc.have, actual)
 		})
 	}
 }
 
 func TestMaxLenIsTight(t *testing.T) {
-	assert.Negative(t, PutUvarint(make([]byte, MaxLen-1), ^uint64(0)))
+	assert.Len(t, AppendUvarint(nil, ^uint64(0)), MaxLen)
 }

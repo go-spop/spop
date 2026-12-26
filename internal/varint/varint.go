@@ -7,48 +7,22 @@ package varint
 
 import "math/bits"
 
-// PutUvarint encodes n into buf and returns the number of bytes written, or -1
-// if buf is too small to hold the whole encoding.
-//
-// The value is built in a scratch array and copied over only once its full
-// width is known, so a buffer that turns out to be too small is left exactly as
-// it was. Writing as it went would leave the destination holding a prefix of an
-// encoding that was never completed, indistinguishable from one that was.
-//
-// The scratch array cannot overflow: MaxLen is the widest encoding a uint64 has,
-// which varint's own tests pin from both sides.
-func PutUvarint(buf []byte, n uint64) int {
-	var scratch [MaxLen]byte
-
-	var p int
-
+// AppendUvarint appends the encoding of n to dst, which takes MaxLen bytes at most.
+func AppendUvarint(dst []byte, n uint64) []byte {
 	if n < 240 {
-		scratch[p] = byte(n)
-		p++
-	} else {
-		scratch[p] = byte(n) | 0xF0 //nolint:gosec
-		p++
-
-		n = (n - 240) >> 4
-
-		for n >= 128 {
-			scratch[p] = byte(n) | 128 //nolint:gosec
-			n = (n - 128) >> 7
-
-			p++
-		}
-
-		scratch[p] = byte(n)
-		p++
+		return append(dst, byte(n))
 	}
 
-	if len(buf) < p {
-		return -1
+	dst = append(dst, byte(n)|0xF0) //nolint:gosec
+
+	n = (n - 240) >> 4
+
+	for n >= 128 {
+		dst = append(dst, byte(n)|128) //nolint:gosec
+		n = (n - 128) >> 7
 	}
 
-	copy(buf, scratch[:p])
-
-	return p
+	return append(dst, byte(n))
 }
 
 // Uvarint decodes the value at the start of buf and returns it with the number

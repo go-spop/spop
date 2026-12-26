@@ -32,10 +32,7 @@ func TestSpecificationRanges(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			var buf [MaxLen]byte
-
-			n := PutUvarint(buf[:], tc.have)
-			assert.Equal(t, tc.expected, buf[:n])
+			assert.Equal(t, tc.expected, AppendUvarint(nil, tc.have))
 
 			actual, read := Uvarint(tc.expected)
 			assert.Equal(t, tc.have, actual)
