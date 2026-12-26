@@ -607,7 +607,7 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 		// Kept for the Request the handler sees. Section 3.2.1 names engine-id
 		// as the value an agent could group connections by; this agent does not
 		// group them, so it is reported and nothing more.
-		w.engineID, _ = list.GetAs[string](helloKeyEngineID)
+		w.engineID, _ = list.GetAs[string](frame.KeyEngineID)
 
 		// No handler runs before the handshake is over, so nothing else reads this.
 		if w.engineID != "" {
@@ -621,7 +621,7 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 			return false, fmt.Errorf("error send AgentHello frame: %w", err)
 		}
 
-		if healthcheck, _ := list.GetAs[bool](helloKeyHealthcheck); healthcheck {
+		if healthcheck, _ := list.GetAs[bool](frame.KeyHealthcheck); healthcheck {
 			return true, nil
 		}
 

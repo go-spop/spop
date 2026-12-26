@@ -10,9 +10,6 @@ type Type byte
 
 // The frame types of section 3.2.2.
 const (
-	// TypeUnset was that of all but the first frame of a fragmented payload.
-	TypeUnset Type = 0x00
-
 	// TypeHAProxyHello opens a connection.
 	TypeHAProxyHello Type = 0x01
 
@@ -49,7 +46,6 @@ type Frame struct {
 	// frame but itself.
 	Len      uint32
 	Type     Type
-	Flags    uint32
 	StreamID uint64
 	FrameID  uint64
 
@@ -61,17 +57,37 @@ type Frame struct {
 	buf []byte
 }
 
-// NewFrame returns a frame with the FIN flag, which all frames must have.
+// NewFrame returns a frame to read into, or to set the fields of.
 func NewFrame() *Frame {
-	return &Frame{Flags: flagFin}
+	return &Frame{}
 }
 
-// IsFin returns true, if the frame has the FIN flag.
-func (f *Frame) IsFin() bool {
-	return f.Flags&flagFin > 0
-}
+// Direction is the side that a frame comes from. A reader that is given one refuses
+// the frames of the other side by the FRAME-TYPE alone, before it allocates what the
+// rest needs: an agent has no answer for an AGENT-ACK and a client has none for a
+// NOTIFY, so neither is worth the work of reading.
+type Direction byte
 
-// IsAbort returns true, if the frame has the ABORT flag.
-func (f *Frame) IsAbort() bool {
-	return f.Flags&flagAbort > 0
+// The sides of section 3.2's exchange.
+const (
+	// FromEither is a frame of any type.
+	FromEither Direction = iota
+
+	// FromHAProxy is a HAPROXY-HELLO, a HAPROXY-DISCONNECT or a NOTIFY.
+	FromHAProxy
+
+	// FromAgent is an AGENT-HELLO, an AGENT-DISCONNECT or an ACK.
+	FromAgent
+)
+
+// sends reports whether that side sends frames of the type.
+func (d Direction) sends(t Type) bool {
+	switch t {
+	case TypeHAProxyHello, TypeHAProxyDisconnect, TypeNotify:
+		return d != FromAgent
+	case TypeAgentHello, TypeAgentDisconnect, TypeAgentAck:
+		return d != FromHAProxy
+	default:
+		return false
+	}
 }
