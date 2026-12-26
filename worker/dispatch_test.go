@@ -14,24 +14,23 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 )
 
-func TestWorkerDispatchReportsFrameOwnership(t *testing.T) {
+func TestWorkerDispatch(t *testing.T) {
 	testCases := []struct {
-		name        string
-		ready       bool
-		have        func(*frame.Frame)
-		transferred bool
-		done        bool
-		err         bool
+		name  string
+		ready bool
+		have  func(*frame.Frame)
+		done  bool
+		err   bool
 	}{
 		{
-			name:        "ShouldTransferNotify",
-			ready:       true,
-			have:        func(f *frame.Frame) { f.Type = frame.TypeNotify },
-			transferred: true,
+			name:  "ShouldAnswerNotify",
+			ready: true,
+			have:  func(f *frame.Frame) { f.Type = frame.TypeNotify },
 		},
 		{
 			name:  "ShouldRefuseNotifyBeforeHandshake",
@@ -40,13 +39,13 @@ func TestWorkerDispatchReportsFrameOwnership(t *testing.T) {
 			err:   true,
 		},
 		{
-			name:  "ShouldNotTransferCompletedHandshake",
+			name:  "ShouldCompleteHandshake",
 			ready: false,
 			have: func(f *frame.Frame) {
 				f.Type = frame.TypeHAProxyHello
-				f.KV.Add("supported-versions", "2.0")
-				f.KV.Add("max-frame-size", uint32(16384))
-				f.KV.Add("capabilities", "pipelining")
+				frametest.Add(f, "supported-versions", "2.0")
+				frametest.Add(f, "max-frame-size", uint32(16384))
+				frametest.Add(f, "capabilities", "pipelining")
 			},
 		},
 		{
@@ -80,18 +79,13 @@ func TestWorkerDispatchReportsFrameOwnership(t *testing.T) {
 			w := newTestWorker(t)
 			w.ready = tc.ready
 
-			f := frame.AcquireFrame()
+			f := frame.NewFrame()
 			tc.have(f)
 
-			transferred, done, err := w.dispatch(f)
+			done, err := w.dispatch(f)
 
-			if transferred {
-				w.inflight.Wait()
-			} else {
-				frame.ReleaseFrame(f)
-			}
+			w.inflight.Wait()
 
-			assert.Equal(t, tc.transferred, transferred)
 			assert.Equal(t, tc.done, done)
 			assert.Equal(t, tc.err, err != nil, "actual error: %v", err)
 		})

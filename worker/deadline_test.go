@@ -40,7 +40,6 @@ func TestWorkerIdleTimeoutDisconnects(t *testing.T) {
 		reader := bufio.NewReader(conn)
 
 		hello := haproxyHello(t)
-		defer frame.ReleaseFrame(hello)
 
 		_, err := hello.Encode(conn)
 		require.NoError(t, err)
@@ -60,7 +59,6 @@ func TestWorkerHandshakeTimeoutDoesNotOutliveTheHandshake(t *testing.T) {
 		reader := bufio.NewReader(conn)
 
 		hello := haproxyHello(t)
-		defer frame.ReleaseFrame(hello)
 
 		_, err := hello.Encode(conn)
 		require.NoError(t, err)
@@ -77,7 +75,6 @@ func TestWorkerZeroIdleTimeoutNeverFires(t *testing.T) {
 		reader := bufio.NewReader(conn)
 
 		hello := haproxyHello(t)
-		defer frame.ReleaseFrame(hello)
 
 		_, err := hello.Encode(conn)
 		require.NoError(t, err)

@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 	"github.com/go-spop/spop/payload/kv"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
@@ -37,8 +38,7 @@ func TestWorkerAgentDisconnectOnFrameBeforeHandshake(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			conn := startWorker(t)
 
-			f := frame.AcquireFrame()
-			defer frame.ReleaseFrame(f)
+			f := frame.NewFrame()
 
 			f.Type = tc.have
 
@@ -64,9 +64,8 @@ func TestWorkerHealthcheckClosesWithoutDisconnect(t *testing.T) {
 	reader := bufio.NewReader(conn)
 
 	hello := haproxyHello(t)
-	defer frame.ReleaseFrame(hello)
 
-	hello.KV.Add("healthcheck", true)
+	frametest.Add(hello, "healthcheck", true)
 
 	_, err := hello.Encode(conn)
 	require.NoError(t, err)
@@ -82,7 +81,6 @@ func TestWorkerAgentDisconnectOnDuplicateHello(t *testing.T) {
 	reader := bufio.NewReader(conn)
 
 	first := haproxyHello(t)
-	defer frame.ReleaseFrame(first)
 
 	_, err := first.Encode(conn)
 	require.NoError(t, err)
@@ -90,7 +88,6 @@ func TestWorkerAgentDisconnectOnDuplicateHello(t *testing.T) {
 	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
 	second := haproxyHello(t)
-	defer frame.ReleaseFrame(second)
 
 	_, err = second.Encode(conn)
 	require.NoError(t, err)
@@ -133,7 +130,7 @@ func readAgentFrame(t *testing.T, r io.Reader) agentFrame {
 
 	body = body[n:]
 
-	require.NoError(t, actual.kv.Unmarshal(body))
+	require.NoError(t, actual.kv.UnmarshalBinary(body))
 
 	return actual
 }
@@ -141,11 +138,11 @@ func readAgentFrame(t *testing.T, r io.Reader) agentFrame {
 func haproxyHello(t *testing.T) *frame.Frame {
 	t.Helper()
 
-	f := frame.AcquireFrame()
+	f := frame.NewFrame()
 	f.Type = frame.TypeHAProxyHello
-	f.KV.Add("supported-versions", "2.0")
-	f.KV.Add("max-frame-size", uint32(16384))
-	f.KV.Add("capabilities", "pipelining")
+	frametest.Add(f, "supported-versions", "2.0")
+	frametest.Add(f, "max-frame-size", uint32(16384))
+	frametest.Add(f, "capabilities", "pipelining")
 
 	return f
 }

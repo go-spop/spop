@@ -35,8 +35,7 @@ func TestWorkerAckAlwaysReturnsOnItsOwnConnection(t *testing.T) {
 
 		answerOneNotify(t, second, secondReader, 99, 99)
 
-		notify := frame.AcquireFrame()
-		defer frame.ReleaseFrame(notify)
+		notify := frame.NewFrame()
 
 		notify.Type = frame.TypeNotify
 		notify.StreamID = 7
@@ -68,8 +67,7 @@ func assertNoFrame(t *testing.T, conn net.Conn, reader *bufio.Reader) {
 func answerOneNotify(t *testing.T, conn net.Conn, reader *bufio.Reader, streamID, frameID uint64) {
 	t.Helper()
 
-	notify := frame.AcquireFrame()
-	defer frame.ReleaseFrame(notify)
+	notify := frame.NewFrame()
 
 	notify.Type = frame.TypeNotify
 	notify.StreamID = streamID
@@ -92,7 +90,6 @@ func handshakeAnnouncingAsync(t *testing.T, conn net.Conn, engineID string) *buf
 		kvItem{"capabilities", "pipelining,async"},
 		kvItem{"engine-id", engineID},
 	)
-	defer frame.ReleaseFrame(hello)
 
 	_, err := hello.Encode(conn)
 	require.NoError(t, err)

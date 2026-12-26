@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/payload/kv"
 )
 
 // ErrMaxFrameSize reports an AGENT-HELLO without a max-frame-size that can be used.
@@ -21,10 +21,10 @@ type DisconnectError struct {
 	Message    string
 }
 
-func newDisconnectError(f *frame.Frame) *DisconnectError {
+func newDisconnectError(list *kv.KV) *DisconnectError {
 	// What is missing or has another type is left at zero.
-	code, _ := f.KV.GetAs[uint32]("status-code")
-	message, _ := f.KV.GetAs[string]("message")
+	code, _ := list.GetAs[uint32]("status-code")
+	message, _ := list.GetAs[string]("message")
 
 	return &DisconnectError{StatusCode: code, Message: message}
 }

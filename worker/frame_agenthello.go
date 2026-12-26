@@ -6,43 +6,46 @@
 package worker
 
 import (
-	"bytes"
 	"fmt"
 
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/payload/kv"
 )
+
+// encode returns the frame of that type with the list as its payload. Section 3.2.5
+// and 3.2.9: a HELLO and a DISCONNECT are not attached to a stream, so their
+// STREAM-ID and FRAME-ID must be set 0.
+func encode(frameType frame.Type, list *kv.KV) ([]byte, error) {
+	f := frame.NewFrame()
+	f.Type = frameType
+
+	var err error
+
+	if f.Payload, err = list.AppendBinary(nil); err != nil {
+		return nil, err
+	}
+
+	return f.AppendBinary(nil)
+}
 
 // sendAgentHello replies to a HAPROXY-HELLO. It deliberately takes nothing from
 // that frame beyond what negotiate already distilled into agreed: section 3.2.5
 // fixes this reply's identifiers at 0, so there is nothing left to echo.
 func (w *worker) sendAgentHello(agreed negotiated) error {
-	var err error
+	list := kv.NewKV()
 
-	agentHello := frame.AcquireFrame()
-	defer frame.ReleaseFrame(agentHello)
-
-	agentHello.Type = frame.TypeAgentHello
-	// Section 3.2.5: an AGENT-HELLO is not attached to a stream, so its
-	// STREAM-ID and FRAME-ID must be set 0. Echoing the peer's values back was
-	// conformant only for as long as the peer honoured its own obligation to
-	// send 0.
-	agentHello.FrameID = 0
-	agentHello.StreamID = 0
-
-	agentHello.KV.Add(helloKeyVersion, version)
-	agentHello.KV.Add(helloKeyMaxFrameSize, agreed.maxFrameSize)
+	list.Add(helloKeyVersion, version)
+	list.Add(helloKeyMaxFrameSize, agreed.maxFrameSize)
 	// Section 3.2.1's capabilities are negotiated, and an agent may announce
 	// fewer than the peer offers. This agent takes part in pipelining and
 	// nothing else: an ACK always returns on the connection its NOTIFY arrived
 	// on, and no payload is ever fragmented.
-	agentHello.KV.Add(helloKeyCapabilities, capabilityPipelining)
+	list.Add(helloKeyCapabilities, capabilityPipelining)
 
-	buf := bytes.NewBuffer(make([]byte, 0))
-
-	_, err = agentHello.Encode(buf)
+	buf, err := encode(frame.TypeAgentHello, list)
 	if err != nil {
 		return fmt.Errorf("marshaling error: %w", err)
 	}
 
-	return w.conn.WriteFrame(buf.Bytes())
+	return w.conn.WriteFrame(buf)
 }

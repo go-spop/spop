@@ -11,8 +11,9 @@ import (
 	"github.com/go-spop/spop/varint"
 )
 
-// Decode appends the messages of a LIST-OF-MESSAGES to the list.
-func (m *Messages) Decode(buf []byte) error {
+// UnmarshalBinary appends the messages of a LIST-OF-MESSAGES to the list. It
+// implements [encoding.BinaryUnmarshaler].
+func (m *Messages) UnmarshalBinary(buf []byte) error {
 	for len(buf) != 0 {
 		message := AcquireMessage()
 

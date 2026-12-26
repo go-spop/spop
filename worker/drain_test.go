@@ -35,8 +35,7 @@ func TestWorkerDrainFinishesInFlightWorkThenSaysGoodbye(t *testing.T) {
 
 	reader := completeDefaultHandshake(t, client)
 
-	notify := frame.AcquireFrame()
-	defer frame.ReleaseFrame(notify)
+	notify := frame.NewFrame()
 
 	notify.Type = frame.TypeNotify
 	notify.StreamID = 7
@@ -94,8 +93,7 @@ func TestWorkerDrainDoesNotDispatchNewNotifies(t *testing.T) {
 	beginDrain(t, conn, done)
 
 	go func() {
-		notify := frame.AcquireFrame()
-		defer frame.ReleaseFrame(notify)
+		notify := frame.NewFrame()
 
 		notify.Type = frame.TypeNotify
 		notify.StreamID = 1
@@ -133,7 +131,6 @@ func completeDefaultHandshake(t *testing.T, conn net.Conn) *bufio.Reader {
 	reader := bufio.NewReader(conn)
 
 	hello := haproxyHello(t)
-	defer frame.ReleaseFrame(hello)
 
 	_, err := hello.Encode(conn)
 	require.NoError(t, err)

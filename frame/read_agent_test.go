@@ -17,18 +17,18 @@ import (
 func TestFrameReadAgentHello(t *testing.T) {
 	f := NewFrame()
 	f.Type = TypeAgentHello
-	f.KV.Add("version", "2.0")
-	f.KV.Add("max-frame-size", uint32(16384))
-	f.KV.Add("capabilities", "pipelining")
+	f.Payload = payloadOf(t, items("version", "2.0", "max-frame-size", uint32(16384), "capabilities", "pipelining"))
 
 	actual := encodeThenRead(t, f)
 	assert.Equal(t, TypeAgentHello, actual.Type)
 
-	version, ok := actual.KV.Get("version")
+	list := listOf(t, actual)
+
+	version, ok := list.Get("version")
 	assert.True(t, ok)
 	assert.Equal(t, "2.0", version)
 
-	capabilities, ok := actual.KV.Get("capabilities")
+	capabilities, ok := list.Get("capabilities")
 	assert.True(t, ok)
 	assert.Equal(t, "pipelining", capabilities)
 }
@@ -36,12 +36,9 @@ func TestFrameReadAgentHello(t *testing.T) {
 func TestFrameReadAgentDisconnect(t *testing.T) {
 	f := NewFrame()
 	f.Type = TypeAgentDisconnect
-	f.KV.Add("status-code", uint32(3))
-	f.KV.Add("message", "frame is too big")
+	f.Payload = payloadOf(t, items("status-code", uint32(3), "message", "frame is too big"))
 
-	actual := encodeThenRead(t, f)
-
-	code, ok := actual.KV.Get("status-code")
+	code, ok := listOf(t, encodeThenRead(t, f)).Get("status-code")
 	assert.True(t, ok)
 	assert.Equal(t, uint32(3), code)
 }
@@ -51,25 +48,29 @@ func TestFrameReadAgentAck(t *testing.T) {
 	f.Type = TypeAgentAck
 	f.StreamID = 7
 	f.FrameID = 9
-	f.Actions = action.Actions{
+	f.Payload = payloadOf(t, action.Actions{
 		action.NewSetVar(action.ScopeSession, "ip_score", uint32(42)),
 		action.NewUnsetVar(action.ScopeRequest, "stale"),
-	}
+	})
 
 	actual := encodeThenRead(t, f)
 	assert.Equal(t, uint64(7), actual.StreamID)
 	assert.Equal(t, uint64(9), actual.FrameID)
-	require.Len(t, actual.Actions, 2)
 
-	assert.Equal(t, action.TypeSetVar, actual.Actions[0].Type)
-	assert.Equal(t, "ip_score", actual.Actions[0].Name)
-	assert.Equal(t, uint32(42), actual.Actions[0].Value)
+	var actions action.Actions
 
-	assert.Equal(t, action.TypeUnsetVar, actual.Actions[1].Type)
-	assert.Equal(t, "stale", actual.Actions[1].Name)
+	require.NoError(t, actions.UnmarshalBinary(actual.Payload))
+	require.Len(t, actions, 2)
+
+	assert.Equal(t, action.TypeSetVar, actions[0].Type)
+	assert.Equal(t, "ip_score", actions[0].Name)
+	assert.Equal(t, uint32(42), actions[0].Value)
+
+	assert.Equal(t, action.TypeUnsetVar, actions[1].Type)
+	assert.Equal(t, "stale", actions[1].Name)
 }
 
-func TestFrameReadAgentAckWithMalformedActions(t *testing.T) {
+func TestFrameReadDoesNotDecodeThePayload(t *testing.T) {
 	body := []byte{byte(TypeAgentAck), 0, 0, 0, 1, 7, 9, 0x7f, 0x02, 0x01}
 
 	buf := &bytes.Buffer{}
@@ -78,7 +79,12 @@ func TestFrameReadAgentAckWithMalformedActions(t *testing.T) {
 
 	actual := NewFrame()
 
-	assert.Error(t, actual.Read(buf))
+	require.NoError(t, actual.Read(buf))
+	assert.Equal(t, []byte{0x7f, 0x02, 0x01}, actual.Payload)
+
+	var actions action.Actions
+
+	assert.Error(t, actions.UnmarshalBinary(actual.Payload))
 }
 
 func encodeThenRead(t *testing.T, f *Frame) *Frame {

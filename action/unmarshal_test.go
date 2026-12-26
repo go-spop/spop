@@ -59,7 +59,7 @@ func TestUnmarshalWireBytes(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actual, err := Unmarshal(tc.have)
+			actual, err := unmarshal(tc.have)
 			require.NoError(t, err)
 			require.Len(t, actual, len(tc.expected))
 
@@ -109,11 +109,11 @@ func TestUnmarshalRoundTripsMarshal(t *testing.T) {
 			)
 
 			for _, a := range tc.have {
-				buf, err = a.Marshal(buf)
+				buf, err = a.AppendBinary(buf)
 				require.NoError(t, err)
 			}
 
-			actual, err := Unmarshal(buf)
+			actual, err := unmarshal(buf)
 			require.NoError(t, err)
 			require.Len(t, actual, len(tc.have))
 
@@ -147,7 +147,7 @@ func TestUnmarshalRejectsMalformedInput(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := Unmarshal(tc.have)
+			_, err := unmarshal(tc.have)
 			assert.Error(t, err)
 		})
 	}

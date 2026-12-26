@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 	"github.com/go-spop/spop/internal/logtest"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
@@ -246,13 +247,12 @@ func dialAndHandshake(t *testing.T, addr string) (net.Conn, *bufio.Reader) {
 
 	require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
 
-	hello := frame.AcquireFrame()
-	defer frame.ReleaseFrame(hello)
+	hello := frame.NewFrame()
 
 	hello.Type = frame.TypeHAProxyHello
-	hello.KV.Add("supported-versions", "2.0")
-	hello.KV.Add("max-frame-size", uint32(16384))
-	hello.KV.Add("capabilities", "pipelining")
+	frametest.Add(hello, "supported-versions", "2.0")
+	frametest.Add(hello, "max-frame-size", uint32(16384))
+	frametest.Add(hello, "capabilities", "pipelining")
 
 	_, err = hello.Encode(conn)
 	require.NoError(t, err)
@@ -267,8 +267,7 @@ func dialAndHandshake(t *testing.T, addr string) (net.Conn, *bufio.Reader) {
 func sendNotify(t *testing.T, conn net.Conn) {
 	t.Helper()
 
-	notify := frame.AcquireFrame()
-	defer frame.ReleaseFrame(notify)
+	notify := frame.NewFrame()
 
 	notify.Type = frame.TypeNotify
 	notify.StreamID = 1

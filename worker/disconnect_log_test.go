@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 	"github.com/go-spop/spop/internal/logtest"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
@@ -54,22 +55,20 @@ func TestWorkerLogsDisconnect(t *testing.T) {
 			reader := bufio.NewReader(conn)
 
 			hello := haproxyHello(t)
-			defer frame.ReleaseFrame(hello)
 
 			if tc.engine != "" {
-				hello.KV.Add("engine-id", tc.engine)
+				frametest.Add(hello, "engine-id", tc.engine)
 			}
 
 			_, err := hello.Encode(conn)
 			require.NoError(t, err)
 			readAgentFrame(t, reader)
 
-			disconnect := frame.AcquireFrame()
-			defer frame.ReleaseFrame(disconnect)
+			disconnect := frame.NewFrame()
 
 			disconnect.Type = frame.TypeHAProxyDisconnect
-			disconnect.KV.Add("status-code", tc.have)
-			disconnect.KV.Add("message", tc.message)
+			frametest.Add(disconnect, "status-code", tc.have)
+			frametest.Add(disconnect, "message", tc.message)
 
 			_, err = disconnect.Encode(conn)
 			require.NoError(t, err)
@@ -95,18 +94,16 @@ func TestWorkerAnswersDisconnectBeforeItLogs(t *testing.T) {
 	reader := bufio.NewReader(conn)
 
 	hello := haproxyHello(t)
-	defer frame.ReleaseFrame(hello)
 
 	_, err := hello.Encode(conn)
 	require.NoError(t, err)
 	readAgentFrame(t, reader)
 
-	disconnect := frame.AcquireFrame()
-	defer frame.ReleaseFrame(disconnect)
+	disconnect := frame.NewFrame()
 
 	disconnect.Type = frame.TypeHAProxyDisconnect
-	disconnect.KV.Add("status-code", uint32(4))
-	disconnect.KV.Add("message", "reason")
+	frametest.Add(disconnect, "status-code", uint32(4))
+	frametest.Add(disconnect, "message", "reason")
 
 	_, err = disconnect.Encode(conn)
 	require.NoError(t, err)

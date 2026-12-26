@@ -31,15 +31,13 @@ type Item struct {
 
 // KV is a KV-LIST, in the order of the frame.
 type KV struct {
-	m   []Item
-	tmp []byte
+	m []Item
 }
 
 // NewKV returns an empty list.
 func NewKV() *KV {
 	kv := &KV{
-		m:   make([]Item, 0),
-		tmp: make([]byte, varint.MaxLen),
+		m: make([]Item, 0),
 	}
 
 	return kv
@@ -93,28 +91,29 @@ func (kv *KV) GetAs[T typeddata.Decoded](key string) (T, error) {
 	return value, nil
 }
 
-// Bytes encodes the list.
-func (kv *KV) Bytes() ([]byte, error) {
-	buf := make([]byte, 0)
+// AppendBinary appends the encoded list to dst. It implements
+// [encoding.BinaryAppender].
+func (kv *KV) AppendBinary(dst []byte) ([]byte, error) {
+	var (
+		length [varint.MaxLen]byte
+		err    error
+	)
 
 	for _, item := range kv.m {
-		n := varint.PutUvarint(kv.tmp, uint64(len(item.Name)))
-		buf = append(buf, kv.tmp[:n]...)
-		buf = append(buf, item.Name...)
+		dst = append(dst, length[:varint.PutUvarint(length[:], uint64(len(item.Name)))]...)
+		dst = append(dst, item.Name...)
 
-		data, n, err := typeddata.Encode(item.Value, make([]byte, 0))
-		if err != nil {
+		if dst, _, err = typeddata.Encode(item.Value, dst); err != nil {
 			return nil, err
 		}
-
-		buf = append(buf, data[:n]...)
 	}
 
-	return buf, nil
+	return dst, nil
 }
 
-// Unmarshal decodes a list that takes up all of buf.
-func (kv *KV) Unmarshal(buf []byte) error {
+// UnmarshalBinary adds the items of an encoded list that takes up all of buf. It
+// implements [encoding.BinaryUnmarshaler].
+func (kv *KV) UnmarshalBinary(buf []byte) error {
 	var (
 		key    string
 		value  any

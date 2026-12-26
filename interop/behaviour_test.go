@@ -29,6 +29,7 @@ import (
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/agent"
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 	"github.com/go-spop/spop/request"
 )
 
@@ -598,7 +599,7 @@ func refuse(t *testing.T, typ frame.Type, items ...any) *recordingListener {
 				f.Type = typ
 
 				for i := 0; i < len(items); i += 2 {
-					f.KV.Add(items[i].(string), items[i+1])
+					frametest.Add(f, items[i].(string), items[i+1])
 				}
 
 				if _, err := f.Encode(conn); err == nil {

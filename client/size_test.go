@@ -12,7 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 	"github.com/go-spop/spop/message"
 )
 
@@ -57,9 +59,9 @@ func TestClientMaxFrameSize(t *testing.T) {
 
 				hello := frame.NewFrame()
 				hello.Type = frame.TypeAgentHello
-				hello.KV.Add("version", "2.0")
-				hello.KV.Add("max-frame-size", tc.agreed)
-				hello.KV.Add("capabilities", "")
+				frametest.Add(hello, "version", "2.0")
+				frametest.Add(hello, "max-frame-size", tc.agreed)
+				frametest.Add(hello, "capabilities", "")
 
 				if _, err := hello.Encode(server); !assert.NoError(t, err) {
 					return
@@ -74,7 +76,7 @@ func TestClientMaxFrameSize(t *testing.T) {
 				ack.StreamID, ack.FrameID = 1, 1
 
 				if tc.ack > 0 {
-					ack.Actions.SetVar(2, "v", strings.Repeat("a", tc.ack))
+					frametest.SetActions(ack, action.Actions{action.NewSetVar(action.ScopeTransaction, "v", strings.Repeat("a", tc.ack))})
 				}
 
 				_, _ = ack.Encode(server)

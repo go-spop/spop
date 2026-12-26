@@ -31,15 +31,13 @@ func TestWorkerCancelsHandlersWhenTheConnectionGoes(t *testing.T) {
 	reader := bufio.NewReader(conn)
 
 	hello := haproxyHello(t)
-	defer frame.ReleaseFrame(hello)
 
 	_, err := hello.Encode(conn)
 	require.NoError(t, err)
 
 	require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
 
-	notify := frame.AcquireFrame()
-	defer frame.ReleaseFrame(notify)
+	notify := frame.NewFrame()
 
 	notify.Type = frame.TypeNotify
 	notify.StreamID = 1

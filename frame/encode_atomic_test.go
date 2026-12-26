@@ -17,7 +17,6 @@ import (
 
 func TestFrameEncodeWritesTheWholeFrameInOneCall(t *testing.T) {
 	f := encodableHello(t)
-	defer ReleaseFrame(f)
 
 	w := &countingWriter{}
 
@@ -29,7 +28,6 @@ func TestFrameEncodeWritesTheWholeFrameInOneCall(t *testing.T) {
 
 func TestFrameEncodeReportsTheAttemptedByteCount(t *testing.T) {
 	f := encodableHello(t)
-	defer ReleaseFrame(f)
 
 	var sized bytes.Buffer
 
@@ -46,7 +44,6 @@ func TestFrameEncodeReportsTheAttemptedByteCount(t *testing.T) {
 
 func TestFrameEncodeReportsAShortWriteWithoutAnError(t *testing.T) {
 	f := encodableHello(t)
-	defer ReleaseFrame(f)
 
 	const accepted = 3
 
@@ -57,7 +54,6 @@ func TestFrameEncodeReportsAShortWriteWithoutAnError(t *testing.T) {
 
 func TestFrameEncodeRecordsTheFrameLength(t *testing.T) {
 	f := encodableHello(t)
-	defer ReleaseFrame(f)
 
 	var buf bytes.Buffer
 
@@ -69,7 +65,6 @@ func TestFrameEncodeRecordsTheFrameLength(t *testing.T) {
 
 func TestFrameEncodeLengthAgreesWithRead(t *testing.T) {
 	f := encodableHello(t)
-	defer ReleaseFrame(f)
 
 	var buf bytes.Buffer
 
@@ -77,7 +72,6 @@ func TestFrameEncodeLengthAgreesWithRead(t *testing.T) {
 	require.NoError(t, err)
 
 	actual := NewFrame()
-	defer ReleaseFrame(actual)
 
 	require.NoError(t, actual.Read(&buf))
 	assert.Equal(t, f.Len, actual.Len)
@@ -119,8 +113,7 @@ func encodableHello(t *testing.T) *Frame {
 	f.Type = TypeHAProxyHello
 	f.StreamID = 0
 	f.FrameID = 0
-	f.KV.Add("supported-versions", "2.0")
-	f.KV.Add("max-frame-size", uint32(16384))
+	f.Payload = payloadOf(t, items("supported-versions", "2.0", "max-frame-size", uint32(16384)))
 
 	return f
 }

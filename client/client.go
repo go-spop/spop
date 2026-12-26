@@ -7,7 +7,7 @@ package client
 
 import (
 	"bufio"
-	"bytes"
+	"encoding"
 	"fmt"
 	"io"
 	"net"
@@ -16,6 +16,7 @@ import (
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/message"
+	"github.com/go-spop/spop/payload/kv"
 )
 
 // minFrameSize is the least that an agent can agree to. Section 3.2: "The maximum size
@@ -51,55 +52,48 @@ func NewClient(conn net.Conn, options ...Option) Client {
 
 // Init initialize the client by sending the HAProxyHello frame.
 func (c *Client) Init() error {
-	f := frame.AcquireFrame()
-	defer frame.ReleaseFrame(f)
+	list := kv.NewKV()
 
-	f.Type = frame.TypeHAProxyHello
-	f.StreamID = 0
-	f.FrameID = 0
-	f.KV.Add("supported-versions", c.hello.versions)
-	f.KV.Add("max-frame-size", c.hello.maxFrameSize)
-	f.KV.Add("capabilities", c.hello.capabilities)
+	list.Add("supported-versions", c.hello.versions)
+	list.Add("max-frame-size", c.hello.maxFrameSize)
+	list.Add("capabilities", c.hello.capabilities)
 
 	if c.hello.engineID != "" {
-		f.KV.Add("engine-id", c.hello.engineID)
+		list.Add("engine-id", c.hello.engineID)
 	}
 
 	if c.hello.healthcheck {
-		f.KV.Add("healthcheck", true)
+		list.Add("healthcheck", true)
 	}
 
-	err := c.send(f)
-	if err != nil {
+	if err := c.send(frame.TypeHAProxyHello, 0, 0, list); err != nil {
 		return err
 	}
 
-	responseFrame := frame.AcquireFrame()
-	defer frame.ReleaseFrame(responseFrame)
-
-	if err := responseFrame.ReadLimit(c.reader, frame.MaxFrameSize, frame.FromAgent); err != nil {
+	response, answer, err := c.read(frame.MaxFrameSize)
+	if err != nil {
 		return fmt.Errorf("error read AgentHello frame: %w", err)
 	}
 
-	switch responseFrame.Type {
+	switch response.Type {
 	case frame.TypeAgentHello:
-		if responseFrame.FrameID != uint64(0) || responseFrame.StreamID != uint64(0) {
+		if response.FrameID != uint64(0) || response.StreamID != uint64(0) {
 			return fmt.Errorf("FrameID or StreamID mismatch")
 		}
 
-		return c.agree(responseFrame)
+		return c.agree(answer)
 	case frame.TypeAgentDisconnect:
-		return newDisconnectError(responseFrame)
+		return newDisconnectError(answer)
 	default:
-		return fmt.Errorf("unexpected frame type: %v", responseFrame.Type)
+		return fmt.Errorf("unexpected frame type: %v", response.Type)
 	}
 }
 
 // agree keeps the max-frame-size of the AGENT-HELLO. Section 3.2.5: "It must be lower
 // or equal to the value in the HAPROXY-HELLO frame. This value will be used for all
 // subsequent frames". It is an UINT32.
-func (c *Client) agree(f *frame.Frame) error {
-	value, _ := f.KV.Get("max-frame-size")
+func (c *Client) agree(list *kv.KV) error {
+	value, _ := list.Get("max-frame-size")
 
 	size, ok := value.(uint32)
 	if !ok && c.hello.anyInteger {
@@ -127,9 +121,22 @@ func (c *Client) frameLimit() uint32 {
 	return c.maxFrameSize
 }
 
-func (c *Client) send(f *frame.Frame) error {
-	buf := bytes.NewBuffer(make([]byte, 0))
-	if _, err := f.Encode(buf); err != nil {
+// send sends a frame of that type with payload, unless the agent doesn't accept its
+// size.
+func (c *Client) send(frameType frame.Type, streamID, frameID uint64, payload encoding.BinaryAppender) error {
+	f := frame.NewFrame()
+	f.Type = frameType
+	f.StreamID = streamID
+	f.FrameID = frameID
+
+	var err error
+
+	if f.Payload, err = payload.AppendBinary(nil); err != nil {
+		return err
+	}
+
+	buf, err := f.AppendBinary(nil)
+	if err != nil {
 		return err
 	}
 
@@ -137,16 +144,38 @@ func (c *Client) send(f *frame.Frame) error {
 		return fmt.Errorf("%w: %d exceeds the %d byte maximum", frame.ErrFrameTooBig, f.Len, c.frameLimit())
 	}
 
-	n, err := c.conn.Write(buf.Bytes())
+	n, err := c.conn.Write(buf)
 	if err != nil {
 		return err
 	}
 
-	if n != buf.Len() {
+	if n != len(buf) {
 		return fmt.Errorf("size mismatch")
 	}
 
 	return nil
+}
+
+// read reads a frame of the agent of at most limit bytes. It returns the list of a
+// HELLO or a DISCONNECT with it.
+func (c *Client) read(limit uint32) (*frame.Frame, *kv.KV, error) {
+	f := frame.NewFrame()
+
+	if err := f.ReadLimit(c.reader, limit, frame.FromAgent); err != nil {
+		return nil, nil, err
+	}
+
+	if f.Type == frame.TypeAgentAck {
+		return f, nil, nil
+	}
+
+	list := kv.NewKV()
+
+	if err := list.UnmarshalBinary(f.Payload); err != nil {
+		return nil, nil, err
+	}
+
+	return f, list, nil
 }
 
 // Notify sends a NOTIFY frame without messages and waits for it to be acknowledged.
@@ -165,38 +194,22 @@ func (c *Client) Notify() error {
 // An agent can answer a request that failed with an ACK as well, as package agent does.
 // That is no error here: look for the variable for errors in the actions.
 func (c *Client) Send(streamID, frameID uint64, messages *message.Messages) (action.Actions, error) {
-	f := frame.AcquireFrame()
-	defer frame.ReleaseFrame(f)
-
-	f.Type = frame.TypeNotify
-	f.StreamID = streamID
-	f.FrameID = frameID
-
 	if messages == nil {
 		messages = message.NewMessages()
 	}
 
-	// The messages belong to the caller, and those of a frame are released with it.
-	own := f.Messages
-	f.Messages = messages
-
-	err := c.send(f)
-	f.Messages = own
-
-	if err != nil {
+	if err := c.send(frame.TypeNotify, streamID, frameID, messages); err != nil {
 		return nil, err
 	}
 
-	response := frame.AcquireFrame()
-	defer frame.ReleaseFrame(response)
-
-	if err := response.ReadLimit(c.reader, c.frameLimit(), frame.FromAgent); err != nil {
+	response, list, err := c.read(c.frameLimit())
+	if err != nil {
 		return nil, fmt.Errorf("error read AgentAck frame: %w", err)
 	}
 
 	switch {
 	case response.Type == frame.TypeAgentDisconnect:
-		return nil, newDisconnectError(response)
+		return nil, newDisconnectError(list)
 	case response.Type != frame.TypeAgentAck:
 		return nil, fmt.Errorf("unexpected frame type: %v", response.Type)
 	case response.StreamID != streamID || response.FrameID != frameID:
@@ -204,34 +217,33 @@ func (c *Client) Send(streamID, frameID uint64, messages *message.Messages) (act
 		return nil, fmt.Errorf("the ACK is for stream %d frame %d instead of stream %d frame %d", response.StreamID, response.FrameID, streamID, frameID)
 	}
 
-	return response.Actions, nil
+	var actions action.Actions
+
+	if err := actions.UnmarshalBinary(response.Payload); err != nil {
+		return nil, fmt.Errorf("error read AgentAck frame: %w", err)
+	}
+
+	return actions, nil
 }
 
 // Stop the client by sending HAProxyDisconnect frame.
 func (c *Client) Stop() error {
-	f := frame.AcquireFrame()
-	defer frame.ReleaseFrame(f)
+	list := kv.NewKV()
 
-	f.Type = frame.TypeHAProxyDisconnect
-	f.StreamID = 0
-	f.FrameID = 0
-	f.KV.Add("status-code", uint32(0))
-	f.KV.Add("message", "normal")
+	list.Add("status-code", uint32(0))
+	list.Add("message", "normal")
 
-	err := c.send(f)
-	if err != nil {
+	if err := c.send(frame.TypeHAProxyDisconnect, 0, 0, list); err != nil {
 		return err
 	}
 
-	responseFrame := frame.AcquireFrame()
-	defer frame.ReleaseFrame(responseFrame)
-
-	if err := responseFrame.ReadLimit(c.reader, c.frameLimit(), frame.FromAgent); err != nil {
+	response, _, err := c.read(c.frameLimit())
+	if err != nil {
 		return fmt.Errorf("error read AgentDisconnect frame: %w", err)
 	}
 
-	if responseFrame.Type != frame.TypeAgentDisconnect {
-		return fmt.Errorf("unexpected frame type: %v", responseFrame.Type)
+	if response.Type != frame.TypeAgentDisconnect {
+		return fmt.Errorf("unexpected frame type: %v", response.Type)
 	}
 
 	return nil

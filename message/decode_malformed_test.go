@@ -26,7 +26,7 @@ func TestMessagesDecodeMalformed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := NewMessages()
 
-			assert.Error(t, m.Decode(tc.have))
+			assert.Error(t, m.UnmarshalBinary(tc.have))
 		})
 	}
 }

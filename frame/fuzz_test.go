@@ -50,9 +50,7 @@ func FuzzRead(f *testing.F) {
 		assert.Equal(t, have.Type, again.Type)
 		assert.Equal(t, have.StreamID, again.StreamID)
 		assert.Equal(t, have.FrameID, again.FrameID)
-		assert.Equal(t, have.EngineID, again.EngineID)
-		assert.Equal(t, have.Healthcheck, again.Healthcheck)
-		assert.Equal(t, have.MaxFrameSize, again.MaxFrameSize)
+		assert.Equal(t, have.Payload, again.Payload)
 
 		var actual bytes.Buffer
 
