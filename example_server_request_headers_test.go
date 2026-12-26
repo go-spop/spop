@@ -132,7 +132,7 @@ func Example_serverRequestHeaders() {
 		return
 	}
 
-	data, err := headers.Headers{{Name: "Cookie", Value: "session=john-secret"}}.Bytes()
+	data, err := headers.Headers{{Name: "Cookie", Value: "session=john-secret"}}.MarshalBinary()
 	if err != nil {
 		fmt.Println(err)
 
@@ -209,13 +209,13 @@ func setRequestHeaders(_ context.Context, req *spop.Request) error {
 		{Name: "Remote-User", Value: "john"},
 		{Name: "Remote-Groups", Value: "dev,ops"},
 		{Name: "Remote-Email", Value: "john@example.com"},
-	}.Bytes()
+	}.MarshalBinary()
 	if err != nil {
 		return err
 	}
 
 	// This removes all cookies. See examples/auth for how to keep the others.
-	remove, err := headers.NamesBytes("Cookie", "Authorization")
+	remove, err := headers.Names{"Cookie", "Authorization"}.MarshalBinary()
 	if err != nil {
 		return err
 	}
