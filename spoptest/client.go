@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"strconv"
+	"strings"
 
 	"github.com/go-spop/spop"
 	"github.com/go-spop/spop/internal/frame"
@@ -87,10 +88,16 @@ func (c *Client) Init() error {
 	}
 }
 
-// agree keeps the max-frame-size of the AGENT-HELLO. Section 3.2.5: "It must be lower
-// or equal to the value in the HAPROXY-HELLO frame. This value will be used for all
-// subsequent frames". It is an UINT32.
+// agree checks the version of the AGENT-HELLO and keeps its max-frame-size. Section
+// 3.2.5 on the size: "It must be lower or equal to the value in the HAPROXY-HELLO
+// frame. This value will be used for all subsequent frames". It is an UINT32.
 func (c *Client) agree(list *spop.KV) error {
+	version, _ := list.Get("version")
+
+	if text, ok := version.(string); !ok || !c.offers(text) {
+		return fmt.Errorf("%w: it is %v, and %q was offered", ErrVersion, version, c.hello.versions)
+	}
+
 	value, _ := list.Get("max-frame-size")
 
 	size, ok := value.(uint32)
@@ -109,6 +116,40 @@ func (c *Client) agree(list *spop.KV) error {
 	c.maxFrameSize = size
 
 	return nil
+}
+
+// offers reports whether version is one that the agent can choose. Section 3.2.5: "It
+// must follow the format "Major.Minor" and it must be lower or equal than one of major
+// versions announced by HAProxy".
+func (c *Client) offers(version string) bool {
+	major, minor, ok := parseVersion(version)
+	if !ok {
+		return false
+	}
+
+	for offered := range strings.SplitSeq(c.hello.versions, ",") {
+		if m, n, ok := parseVersion(strings.TrimSpace(offered)); ok && m == major && minor <= n {
+			return true
+		}
+	}
+
+	return false
+}
+
+func parseVersion(version string) (major, minor uint64, ok bool) {
+	first, second, found := strings.Cut(version, ".")
+	if !found {
+		return 0, 0, false
+	}
+
+	major, err := strconv.ParseUint(first, 10, 64)
+	if err != nil {
+		return 0, 0, false
+	}
+
+	minor, err = strconv.ParseUint(second, 10, 64)
+
+	return major, minor, err == nil
 }
 
 func (c *Client) frameLimit() uint32 {

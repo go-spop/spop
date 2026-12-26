@@ -11,6 +11,9 @@ import (
 	"github.com/go-spop/spop"
 )
 
+// ErrVersion reports an AGENT-HELLO without a version that was offered.
+var ErrVersion = errors.New("client: the version of the agent can't be used")
+
 // ErrMaxFrameSize reports an AGENT-HELLO without a max-frame-size that can be used.
 var ErrMaxFrameSize = errors.New("client: the max-frame-size of the agent can't be used")
 
