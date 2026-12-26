@@ -8,22 +8,17 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"sync"
+	"sync/atomic"
 	"time"
 )
 
-// Conn is one connection to a peer. Writes are serialised across whole
-// payloads: section 3.2 forbids interleaving the frames of one fragmented
-// payload with anything else on the same connection, so the lock spans a
-// payload rather than a frame.
+// Conn is one connection to a peer. One goroutine reads from it and one writes to
+// it; any may close it.
 type Conn struct {
 	conn net.Conn
 
-	writeMu sync.Mutex
-
-	mu           sync.RWMutex
-	closed       bool
-	writeTimeout time.Duration
+	closed       atomic.Bool
+	writeTimeout atomic.Int64
 }
 
 // NewConn returns a Conn for c.
@@ -42,14 +37,10 @@ func (c *Conn) Reader() io.Reader {
 	return c.conn
 }
 
-// WritePayload runs fn with exclusive use of the connection. A write timeout,
-// when set, bounds the whole payload rather than each Write inside it; the
-// callback is one payload, and a peer that stops reading half way through it
-// has wedged the connection just as surely as one that never read at all.
-func (c *Conn) WritePayload(fn func(io.Writer) error) error {
-	c.writeMu.Lock()
-	defer c.writeMu.Unlock()
-
+// WriteFrame writes what is encoded, which is one frame or more. A write timeout,
+// when set, bounds it, and is cleared afterwards so that it never leaks into a later
+// write. A short write leaves the peer parsing garbage, so it is an error.
+func (c *Conn) WriteFrame(frame []byte) error {
 	if c.IsClosed() {
 		return fmt.Errorf("connection is closed")
 	}
@@ -59,77 +50,43 @@ func (c *Conn) WritePayload(fn func(io.Writer) error) error {
 			return err
 		}
 
-		// Clear it, or the deadline outlives this payload and expires the next
-		// write on this connection.
 		defer func() { _ = c.conn.SetWriteDeadline(time.Time{}) }()
 	}
 
-	return fn(c.conn)
-}
-
-// WriteFrame writes one encoded frame. A short write leaves the peer parsing
-// from the wrong offset, so it is an error rather than something to retry.
-func (c *Conn) WriteFrame(frame []byte) error {
-	return c.WritePayload(func(w io.Writer) error {
-		n, err := w.Write(frame)
-		if err != nil {
-			return err
-		}
-
-		if n != len(frame) {
-			return io.ErrShortWrite
-		}
-
-		return nil
-	})
-}
-
-// Close is safe to call more than once: a connection can be torn down by the
-// read loop and by a NOTIFY goroutine that cannot write its ACK.
-//
-// Close deliberately does not take writeMu. A write can be blocked in the
-// underlying [net.Conn] indefinitely; closing the socket out from under it is
-// what unblocks that write with an error, which is what lets a stuck writer
-// be torn down at all. Taking writeMu here would instead make Close wait
-// behind that same blocked write, reintroducing the hang this is meant to
-// break.
-func (c *Conn) Close() error {
-	c.mu.Lock()
-	if c.closed {
-		c.mu.Unlock()
-		return nil
+	n, err := c.conn.Write(frame)
+	if err != nil {
+		return err
 	}
 
-	c.closed = true
-	c.mu.Unlock()
+	if n != len(frame) {
+		return io.ErrShortWrite
+	}
+
+	return nil
+}
+
+// Close closes the connection. Only the first call does, and has its error.
+func (c *Conn) Close() error {
+	if c.closed.Swap(true) {
+		return nil
+	}
 
 	return c.conn.Close()
 }
 
-// IsClosed reports whether Close has been called.
+// IsClosed reports whether Close was called.
 func (c *Conn) IsClosed() bool {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-
-	return c.closed
+	return c.closed.Load()
 }
 
-// SetWriteTimeout bounds how long a payload may take to write. Zero disables
-// it, matching [net.Conn] deadline semantics. Called once at the construction
-// site, before the connection is used.
+// SetWriteTimeout sets how long a write may take. Zero or less is no limit.
 func (c *Conn) SetWriteTimeout(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	c.writeTimeout = d
+	c.writeTimeout.Store(int64(d))
 }
 
-// WriteTimeout returns what SetWriteTimeout has set.
+// WriteTimeout returns how long a write may take.
 func (c *Conn) WriteTimeout() time.Duration {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-
-	return c.writeTimeout
+	return time.Duration(c.writeTimeout.Load())
 }
 
 // SetReadDeadline lets the read loop bound its own next read, and is also how

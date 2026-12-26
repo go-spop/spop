@@ -111,8 +111,7 @@ func TestWorkerDoesNotLogItsOwnClose(t *testing.T) {
 		<-done
 
 		lines := log.Lines()
-		require.Len(t, lines, 2)
-		assert.Contains(t, lines[0], "ack frame write failed")
-		assert.Contains(t, lines[1], "AgentDisconnect")
+		require.Len(t, lines, 1)
+		assert.Contains(t, lines[0], "frame write failed")
 	})
 }

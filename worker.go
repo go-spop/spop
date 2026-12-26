@@ -107,6 +107,8 @@ func serve(conn *transport.Conn, cfg connConfig) {
 		done:          cfg.Done,
 	}
 
+	w.out = newWriter(conn, w.writeFailed)
+
 	// Nil when unlimited. Built here rather than in the literal because a
 	// non-positive value must leave it nil, not produce a zero-capacity
 	// channel that would block on the first acquire.
@@ -132,23 +134,10 @@ type worker struct {
 	// It bounds frames in both directions.
 	maxFrameSize uint32
 
-	// The peer is owed at most one AGENT-DISCONNECT however many goroutines
-	// reach the failure. The connection's own close is idempotent.
-	disconnectOnce sync.Once
-
-	// sendMu orders an ACK against the AGENT-DISCONNECT, and goodbyeSent
-	// records that the latter has gone out. Section 3.2.9 makes the
-	// AGENT-DISCONNECT the last frame a connection carries, and the two are
-	// written from different goroutines: the read loop says goodbye while a
-	// NOTIFY handler may be finishing. Taking this lock for the whole of both
-	// writes is what stops a handler that passed the check from landing its ACK
-	// behind a goodbye sent in between.
-	sendMu      sync.Mutex
-	goodbyeSent bool
-
-	// ack is the buffer that an ACK is encoded in, which the next one uses again. It
-	// is under sendMu too, and never larger than a frame of this connection.
-	ack []byte
+	// out writes the frames of this connection. It is what puts an ACK of a handler
+	// that finishes before the AGENT-DISCONNECT that the read loop sends, and drops
+	// one that would come after it.
+	out *writer
 
 	// inflight counts the NOTIFY handlers dispatched from this connection. Add
 	// is only ever called from the read-loop goroutine and Wait runs in that
@@ -199,22 +188,31 @@ func (w *worker) close() {
 	}
 }
 
+// writeFailed is what the writer calls for a frame that it could not write. The
+// connection can't carry an AGENT-DISCONNECT either, so it is closed, which ends the
+// read loop too.
+//
+// The logger is the one with the engine-id: that was set before the AGENT-HELLO was
+// given to the writer, and no write is before that one.
+func (w *worker) writeFailed(err error) {
+	w.logger.Warn("frame write failed", "error", err)
+
+	w.close()
+}
+
 // disconnect reports an agent-side error to the peer before the connection is
 // closed, as section 3.2.9 requires. The connection is being torn down either
 // way, so a failure to send is logged rather than returned: it cannot change
 // what happens next, and the error that prompted the disconnect is the one
 // worth reporting.
 //
-// Only the first caller sends a frame. A NOTIFY goroutine that cannot write its
-// ACK tears the connection down, which makes the read loop fail in turn; the
-// peer is owed one AGENT-DISCONNECT describing the first error, not a second
-// describing the consequence.
+// Only the first one is sent, and nothing after it. The peer is owed one
+// AGENT-DISCONNECT describing the first error, not a second describing the
+// consequence.
 func (w *worker) disconnect(statusCode uint32, message string) {
-	w.disconnectOnce.Do(func() {
-		if err := w.sendAgentDisconnect(statusCode, message); err != nil {
-			w.logger.Warn("send AgentDisconnect frame", "error", err)
-		}
-	})
+	if err := w.sendAgentDisconnect(statusCode, message); err != nil {
+		w.logger.Warn("send AgentDisconnect frame", "error", err)
+	}
 }
 
 // frameLimit is the ceiling for frames in either direction. Before the
@@ -375,7 +373,7 @@ func (w *worker) readFailed(err error) error {
 	case err == io.EOF:
 		return nil
 
-	// This agent did, after an ACK that couldn't be sent. That has been logged.
+	// This agent did, after a frame that couldn't be written. That has been logged.
 	case w.conn.IsClosed():
 		return nil
 
@@ -405,6 +403,13 @@ func (w *worker) readFailed(err error) error {
 	return fmt.Errorf("error read frame: %w", err)
 }
 
+// flush has the frames written that wait for it, and stops the writer.
+func (w *worker) flush() {
+	if err := w.out.finish(nil); err != nil && !w.conn.IsClosed() {
+		w.logger.Warn("frame write failed", "error", err)
+	}
+}
+
 // stopTimers stops the timers of the two timeouts as the connection ends.
 func (w *worker) stopTimers() {
 	w.timerMu.Lock()
@@ -422,6 +427,10 @@ func (w *worker) stopTimers() {
 func (w *worker) run() error {
 	defer w.cancel()
 	defer w.close()
+
+	// Before the close: what waits to be written still is, as is the AGENT-HELLO of
+	// a healthcheck. It does nothing after an AGENT-DISCONNECT.
+	defer w.flush()
 
 	buf := bufio.NewReader(w.conn.Reader())
 
@@ -526,10 +535,10 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 			w.logger = w.logger.With("engine", w.engineID)
 		}
 
+		// If it can't be written, an AGENT-DISCONNECT can't be either, and the
+		// writer closes the connection. Section 3.2.3's "error during the HELLO
+		// handshake" sequence is unreachable once the socket is failing.
 		if err := w.sendAgentHello(agreed); err != nil {
-			// The AGENT-HELLO could not be written, so an AGENT-DISCONNECT
-			// cannot be either. Section 3.2.3's "error during the HELLO
-			// handshake" sequence is unreachable once the socket is failing.
 			return false, fmt.Errorf("error send AgentHello frame: %w", err)
 		}
 
