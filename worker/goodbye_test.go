@@ -62,17 +62,10 @@ func TestWorkerWritesAnAckBeforeTheAgentDisconnect(t *testing.T) {
 	require.NoError(t, <-written)
 }
 
-func notifyFrame(t *testing.T) *frame.Frame {
+func notifyFrame(t *testing.T) notify {
 	t.Helper()
 
-	f := frame.AcquireFrame()
-
-	t.Cleanup(func() { frame.ReleaseFrame(f) })
-
-	f.StreamID = 7
-	f.FrameID = 9
-
-	return f
+	return notify{streamID: 7, frameID: 9}
 }
 
 func newObservedWorker(t *testing.T) (net.Conn, *worker) {

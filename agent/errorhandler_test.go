@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 	"github.com/go-spop/spop/request"
 )
 
@@ -43,12 +44,14 @@ func TestAgentFailedRequest(t *testing.T) {
 			conn, reader := dialAndHandshake(t, addr)
 			sendNotify(t, conn)
 
-			actual := frame.AcquireFrame()
-			defer frame.ReleaseFrame(actual)
+			actual := frame.NewFrame()
 
 			require.NoError(t, actual.Read(reader))
 			assert.Equal(t, frame.TypeAgentAck, actual.Type)
-			assert.Equal(t, tc.expected, actual.Actions)
+
+			actions, err := frametest.Actions(actual)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, actions)
 		})
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 )
 
 func TestClientInitAcceptsAnAgentHello(t *testing.T) {
@@ -27,9 +28,9 @@ func TestClientInitAcceptsAnAgentHello(t *testing.T) {
 
 		reply := frame.NewFrame()
 		reply.Type = frame.TypeAgentHello
-		reply.KV.Add("version", "2.0")
-		reply.KV.Add("max-frame-size", uint32(16384))
-		reply.KV.Add("capabilities", "pipelining")
+		frametest.Add(reply, "version", "2.0")
+		frametest.Add(reply, "max-frame-size", uint32(16384))
+		frametest.Add(reply, "capabilities", "pipelining")
 
 		_, err := reply.Encode(agent)
 		assert.NoError(t, err)

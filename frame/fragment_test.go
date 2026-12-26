@@ -42,20 +42,19 @@ func TestFrameReadFin(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := AcquireFrame()
-			defer ReleaseFrame(f)
+			f := NewFrame()
 
 			err := f.Read(bytes.NewReader(tc.have))
 
 			if tc.expected != nil {
 				require.ErrorIs(t, err, tc.expected)
-				assert.Zero(t, f.Messages.Len())
+				assert.Empty(t, f.Payload)
 
 				return
 			}
 
 			require.NoError(t, err)
-			assert.Equal(t, 1, f.Messages.Len())
+			assert.Equal(t, []byte{0x03, 'm', 's', 'g', 0x00}, f.Payload)
 		})
 	}
 }
@@ -74,8 +73,7 @@ func TestFrameEncodeFin(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := AcquireFrame()
-			defer ReleaseFrame(f)
+			f := NewFrame()
 
 			f.Type = TypeAgentAck
 			f.Flags = tc.have

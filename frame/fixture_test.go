@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/headers"
+	"github.com/go-spop/spop/message"
 )
 
 func TestFrameHAProxyFixtures(t *testing.T) {
@@ -25,20 +26,34 @@ func TestFrameHAProxyFixtures(t *testing.T) {
 	}{
 		{"ShouldReadHello", "hello.bin", func(t *testing.T, f *Frame) {
 			assert.Equal(t, TypeHAProxyHello, f.Type)
-			assert.False(t, f.Healthcheck)
-			assert.Equal(t, uint32(16380), f.MaxFrameSize)
-			assert.Len(t, f.EngineID, 36)
 
-			version, _ := f.KV.Get("supported-versions")
+			list := listOf(t, f)
+
+			_, healthcheck := list.Get("healthcheck")
+			assert.False(t, healthcheck)
+
+			size, _ := list.Get("max-frame-size")
+			assert.Equal(t, uint32(16380), size)
+
+			engine, _ := list.Get("engine-id")
+			assert.Len(t, engine, 36)
+
+			version, _ := list.Get("supported-versions")
 			assert.Equal(t, "2.0", version)
 		}},
 		{"ShouldReadHealthCheck", "hello-healthcheck.bin", func(t *testing.T, f *Frame) {
 			assert.Equal(t, TypeHAProxyHello, f.Type)
-			assert.True(t, f.Healthcheck)
-			assert.Empty(t, f.EngineID)
+
+			list := listOf(t, f)
+
+			healthcheck, _ := list.Get("healthcheck")
+			assert.Equal(t, true, healthcheck)
+
+			_, engine := list.Get("engine-id")
+			assert.False(t, engine)
 		}},
 		{"ShouldReadNotifyWithRequest", "notify-request.bin", func(t *testing.T, f *Frame) {
-			m, err := f.Messages.GetByName("check-request")
+			m, err := messagesOf(t, f).GetByName("check-request")
 			require.NoError(t, err)
 
 			path, _ := m.KV.Get("path")
@@ -57,7 +72,7 @@ func TestFrameHAProxyFixtures(t *testing.T) {
 			assert.Equal(t, "session=john", list.Get("Cookie"))
 		}},
 		{"ShouldReadNotifyWithResponse", "notify-response.bin", func(t *testing.T, f *Frame) {
-			m, err := f.Messages.GetByName("check-response")
+			m, err := messagesOf(t, f).GetByName("check-response")
 			require.NoError(t, err)
 
 			status, _ := m.KV.Get("status")
@@ -71,10 +86,12 @@ func TestFrameHAProxyFixtures(t *testing.T) {
 		{"ShouldReadDisconnect", "disconnect.bin", func(t *testing.T, f *Frame) {
 			assert.Equal(t, TypeHAProxyDisconnect, f.Type)
 
-			code, _ := f.KV.Get("status-code")
+			list := listOf(t, f)
+
+			code, _ := list.Get("status-code")
 			assert.Equal(t, uint32(8), code)
 
-			message, _ := f.KV.Get("message")
+			message, _ := list.Get("message")
 			assert.Equal(t, "unsupported version", message)
 		}},
 	}
@@ -89,8 +106,7 @@ func TestFrameHAProxyFixtures(t *testing.T) {
 				have, err := os.ReadFile(filepath.Join(version, tc.have))
 				require.NoError(t, err)
 
-				f := AcquireFrame()
-				defer ReleaseFrame(f)
+				f := NewFrame()
 
 				require.NoError(t, f.ReadLimit(bytes.NewReader(have), MaxFrameSize, FromHAProxy))
 				assert.True(t, f.IsFin())
@@ -104,4 +120,15 @@ func TestFrameHAProxyFixtures(t *testing.T) {
 			})
 		}
 	}
+}
+
+func messagesOf(t *testing.T, f *Frame) *message.Messages {
+	t.Helper()
+
+	messages := message.NewMessages()
+	t.Cleanup(messages.Reset)
+
+	require.NoError(t, messages.UnmarshalBinary(f.Payload))
+
+	return messages
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 )
@@ -110,12 +111,11 @@ func TestWorkerAnswersAHAProxyDisconnectWhileSaturated(t *testing.T) {
 
 	awaitEntries(t, entered, 2)
 
-	disconnect := frame.AcquireFrame()
-	defer frame.ReleaseFrame(disconnect)
+	disconnect := frame.NewFrame()
 
 	disconnect.Type = frame.TypeHAProxyDisconnect
-	disconnect.KV.Add("status-code", uint32(0))
-	disconnect.KV.Add("message", "normal")
+	frametest.Add(disconnect, "status-code", uint32(0))
+	frametest.Add(disconnect, "message", "normal")
 
 	_, err := disconnect.Encode(client)
 	require.NoError(t, err)
@@ -187,8 +187,7 @@ func startWorkerLimited(t *testing.T, maxInFlight int, handler func(context.Cont
 func writeNotify(t *testing.T, conn net.Conn, streamID, frameID uint64) {
 	t.Helper()
 
-	notify := frame.AcquireFrame()
-	defer frame.ReleaseFrame(notify)
+	notify := frame.NewFrame()
 
 	notify.Type = frame.TypeNotify
 	notify.StreamID = streamID

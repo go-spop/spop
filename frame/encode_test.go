@@ -19,8 +19,7 @@ func TestFrameWrite(t *testing.T) {
 	f.Type = TypeAgentDisconnect
 	f.FrameID = 123
 	f.StreamID = 456
-	f.KV.Add("key1", "val1")
-	f.KV.Add("key2", "val2")
+	f.Payload = payloadOf(t, items("key1", "val1", "key2", "val2"))
 
 	buf := &bytes.Buffer{}
 
@@ -40,15 +39,18 @@ func TestFrameWrite(t *testing.T) {
 func BenchmarkFrameEncode(b *testing.B) {
 	b.ReportAllocs()
 
+	payload, err := items("key1", "val1", "key2", "val2").AppendBinary(nil)
+	require.NoError(b, err)
+
+	var buf []byte
+
 	for b.Loop() {
 		f := NewFrame()
 		f.Type = TypeAgentDisconnect
 		f.FrameID = 123
 		f.StreamID = 456
-		f.KV.Add("key1", "val1")
-		f.KV.Add("key2", "val2")
+		f.Payload = payload
 
-		buf := &bytes.Buffer{}
-		_, _ = f.Encode(buf)
+		buf, _ = f.AppendBinary(buf[:0])
 	}
 }

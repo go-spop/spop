@@ -5,11 +5,14 @@
 package worker
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/payload/kv"
+	"github.com/go-spop/spop/typeddata"
 )
 
 // disconnectError is a handshake failure the peer is entitled to be told about,
@@ -29,7 +32,31 @@ type negotiated struct {
 	maxFrameSize uint32
 }
 
-// negotiate validates a HAPROXY-HELLO and works out the AGENT-HELLO's reply.
+// checkHello refuses a list in which an item of section 3.2.4 that is optional has
+// another type than it must have.
+//
+// Each KV-VALUE carries its own TYPED-DATA type nibble, so the type of a received
+// item is chosen by the peer. Assert rather than trust: a mistyped item is malformed
+// input, not a value to convert.
+func checkHello(list *kv.KV) error {
+	return errors.Join(
+		optional[bool](list, helloKeyHealthcheck),
+		optional[uint32](list, helloKeyMaxFrameSize),
+		optional[string](list, helloKeyEngineID),
+	)
+}
+
+// optional returns an error if the item called key is there, but is no T.
+func optional[T typeddata.Decoded](list *kv.KV, key string) error {
+	if _, err := list.GetAs[T](key); !errors.Is(err, kv.ErrNotFound) {
+		return err
+	}
+
+	return nil
+}
+
+// negotiate validates the list of a HAPROXY-HELLO, which is in a frame of frameLen
+// bytes, and works out the AGENT-HELLO's reply.
 // Section 3.2.4 requires an AGENT-DISCONNECT rather than an AGENT-HELLO when an
 // item is missing or an incompatibility is detected.
 //
@@ -37,10 +64,10 @@ type negotiated struct {
 // and a wrong one must be reported rather than trusted. A present-but-mistyped item
 // is treated as an unusable value, which is the same "value not found" the codes
 // describe.
-func negotiate(f *frame.Frame) (negotiated, *disconnectError) {
+func negotiate(list *kv.KV, frameLen uint32) (negotiated, *disconnectError) {
 	var out negotiated
 
-	versions, err := f.KV.GetAs[string]("supported-versions")
+	versions, err := list.GetAs[string](helloKeySupportedVersions)
 	if err != nil {
 		return out, &disconnectError{statusCodeNoVersion, "no usable supported-versions in the HAProxyHello"}
 	}
@@ -52,7 +79,7 @@ func negotiate(f *frame.Frame) (negotiated, *disconnectError) {
 		}
 	}
 
-	peerFrameSize, err := f.KV.GetAs[uint32]("max-frame-size")
+	peerFrameSize, err := list.GetAs[uint32](helloKeyMaxFrameSize)
 	if err != nil {
 		return out, &disconnectError{statusCodeNoMaxFrameSize, "no usable max-frame-size in the HAProxyHello"}
 	}
@@ -66,10 +93,10 @@ func negotiate(f *frame.Frame) (negotiated, *disconnectError) {
 
 	// Section 3.2.4: "The HAPROXY-HELLO frame must be lower or equal to this
 	// value".
-	if f.Len > peerFrameSize {
+	if frameLen > peerFrameSize {
 		return out, &disconnectError{
 			statusCodeFrameTooBig,
-			fmt.Sprintf("the HAProxyHello has %d bytes, which exceeds its own max-frame-size of %d", f.Len, peerFrameSize),
+			fmt.Sprintf("the HAProxyHello has %d bytes, which exceeds its own max-frame-size of %d", frameLen, peerFrameSize),
 		}
 	}
 
@@ -77,7 +104,7 @@ func negotiate(f *frame.Frame) (negotiated, *disconnectError) {
 	// one is refused. The list itself is not read: the agent's own capabilities
 	// are a fixed "pipelining", which section 3.2.1 makes symmetrical, so a peer
 	// that does not name it simply will not use it.
-	if _, err = f.KV.GetAs[string]("capabilities"); err != nil {
+	if _, err = list.GetAs[string](helloKeyCapabilities); err != nil {
 		return out, &disconnectError{statusCodeNoCapabilities, "no usable capabilities in the HAProxyHello"}
 	}
 

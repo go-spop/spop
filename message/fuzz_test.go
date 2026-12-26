@@ -23,20 +23,20 @@ func FuzzDecode(f *testing.F) {
 		have := NewMessages()
 		defer have.Reset()
 
-		if have.Decode(data) != nil {
+		if have.UnmarshalBinary(data) != nil {
 			return
 		}
 
-		encoded, err := have.Encode(nil)
+		encoded, err := have.AppendBinary(nil)
 		require.NoError(t, err)
 
 		again := NewMessages()
 		defer again.Reset()
 
-		require.NoError(t, again.Decode(encoded))
+		require.NoError(t, again.UnmarshalBinary(encoded))
 		require.Equal(t, have.Len(), again.Len())
 
-		actual, err := again.Encode(nil)
+		actual, err := again.AppendBinary(nil)
 		require.NoError(t, err)
 		assert.Equal(t, encoded, actual)
 	})

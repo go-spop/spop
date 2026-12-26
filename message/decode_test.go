@@ -20,7 +20,7 @@ func TestDecode(t *testing.T) {
 
 	actual := NewMessages()
 
-	require.NoError(t, actual.Decode(have))
+	require.NoError(t, actual.UnmarshalBinary(have))
 	require.Equal(t, 2, actual.Len())
 
 	m, err := actual.GetByIndex(0)

@@ -12,8 +12,23 @@ import (
 	"github.com/go-spop/spop/varint"
 )
 
-// Marshal appends the encoded action to buf.
-func (action *Action) Marshal(buf []byte) ([]byte, error) {
+// AppendBinary appends the actions to buf as a LIST-OF-ACTIONS. It implements
+// [encoding.BinaryAppender].
+func (actions Actions) AppendBinary(buf []byte) ([]byte, error) {
+	var err error
+
+	for i := range actions {
+		if buf, err = actions[i].AppendBinary(buf); err != nil {
+			return nil, err
+		}
+	}
+
+	return buf, nil
+}
+
+// AppendBinary appends the encoded action to buf. It implements
+// [encoding.BinaryAppender].
+func (action *Action) AppendBinary(buf []byte) ([]byte, error) {
 	var nb byte
 
 	switch action.Type {
@@ -29,10 +44,9 @@ func (action *Action) Marshal(buf []byte) ([]byte, error) {
 	buf = append(buf, nb)
 	buf = append(buf, byte(action.Scope))
 
-	b := make([]byte, varint.MaxLen)
-	n := varint.PutUvarint(b, uint64(len(action.Name)))
+	var length [varint.MaxLen]byte
 
-	buf = append(buf, b[:n]...)
+	buf = append(buf, length[:varint.PutUvarint(length[:], uint64(len(action.Name)))]...)
 	buf = append(buf, action.Name...)
 
 	// ACTION-UNSET-VAR has no value field: its NB-ARGS of 2 governs the scope
@@ -42,12 +56,10 @@ func (action *Action) Marshal(buf []byte) ([]byte, error) {
 		return buf, nil
 	}
 
-	valueBuf, n, err := typeddata.Encode(action.Value, make([]byte, 0))
+	buf, _, err := typeddata.Encode(action.Value, buf)
 	if err != nil {
 		return nil, err
 	}
-
-	buf = append(buf, valueBuf[:n]...)
 
 	return buf, nil
 }

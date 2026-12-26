@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 	"github.com/go-spop/spop/request"
 )
 
@@ -130,13 +131,12 @@ func dialAndSendHello(t *testing.T, addr string) (net.Conn, *bufio.Reader) {
 
 	t.Cleanup(func() { conn.Close() })
 
-	hello := frame.AcquireFrame()
-	defer frame.ReleaseFrame(hello)
+	hello := frame.NewFrame()
 
 	hello.Type = frame.TypeHAProxyHello
-	hello.KV.Add("supported-versions", "2.0")
-	hello.KV.Add("max-frame-size", uint32(16384))
-	hello.KV.Add("capabilities", "pipelining")
+	frametest.Add(hello, "supported-versions", "2.0")
+	frametest.Add(hello, "max-frame-size", uint32(16384))
+	frametest.Add(hello, "capabilities", "pipelining")
 
 	_, err = hello.Encode(conn)
 	require.NoError(t, err)
