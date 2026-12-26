@@ -46,7 +46,6 @@ func TestWorkerClosesWhenAnAckWriteFails(t *testing.T) {
 		reader := bufio.NewReader(client)
 
 		hello := haproxyHello(t)
-		defer frame.ReleaseFrame(hello)
 
 		_, err := hello.Encode(client)
 		require.NoError(t, err)

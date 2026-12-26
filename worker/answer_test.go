@@ -19,6 +19,7 @@ import (
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 	"github.com/go-spop/spop/internal/logtest"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
@@ -91,7 +92,6 @@ func TestWorkerFailedRequest(t *testing.T) {
 				reader := bufio.NewReader(conn)
 
 				hello := haproxyHello(t)
-				defer frame.ReleaseFrame(hello)
 
 				_, err := hello.Encode(conn)
 				require.NoError(t, err)
@@ -100,14 +100,16 @@ func TestWorkerFailedRequest(t *testing.T) {
 				writeNotify(t, conn, 1, 1)
 				writeNotify(t, conn, 2, 5)
 
-				actual := frame.AcquireFrame()
-				defer frame.ReleaseFrame(actual)
+				actual := frame.NewFrame()
 
 				require.NoError(t, actual.Read(reader))
 				assert.Equal(t, frame.TypeAgentAck, actual.Type)
 				assert.Equal(t, uint64(2), actual.StreamID)
 				assert.Equal(t, uint64(5), actual.FrameID)
-				assert.Equal(t, tc.expected, actual.Actions)
+
+				actions, err := frametest.Actions(actual)
+				require.NoError(t, err)
+				assert.Equal(t, tc.expected, actions)
 
 				close(waiting)
 
@@ -141,7 +143,6 @@ func TestWorkerDisconnectsWithoutErrorVariable(t *testing.T) {
 		reader := bufio.NewReader(conn)
 
 		hello := haproxyHello(t)
-		defer frame.ReleaseFrame(hello)
 
 		_, err := hello.Encode(conn)
 		require.NoError(t, err)

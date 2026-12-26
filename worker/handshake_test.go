@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 )
 
 func TestWorkerHandshakeRejectsHello(t *testing.T) {
@@ -149,11 +150,11 @@ func TestWorkerHandshakeAnnouncesTheLowerFrameSize(t *testing.T) {
 func helloWith(t *testing.T, items ...kvItem) *frame.Frame {
 	t.Helper()
 
-	f := frame.AcquireFrame()
+	f := frame.NewFrame()
 	f.Type = frame.TypeHAProxyHello
 
 	for _, item := range items {
-		f.KV.Add(item.name, item.value)
+		frametest.Add(f, item.name, item.value)
 	}
 
 	return f
@@ -166,8 +167,6 @@ type kvItem struct {
 
 func exchangeHello(t *testing.T, hello *frame.Frame) agentFrame {
 	t.Helper()
-
-	defer frame.ReleaseFrame(hello)
 
 	conn := startWorker(t)
 

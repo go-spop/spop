@@ -12,9 +12,12 @@ const (
 )
 
 const (
-	helloKeyCapabilities = "capabilities"
-	helloKeyMaxFrameSize = "max-frame-size"
-	helloKeyVersion      = "version"
+	helloKeyCapabilities      = "capabilities"
+	helloKeyEngineID          = "engine-id"
+	helloKeyHealthcheck       = "healthcheck"
+	helloKeyMaxFrameSize      = "max-frame-size"
+	helloKeySupportedVersions = "supported-versions"
+	helloKeyVersion           = "version"
 )
 
 // Status codes from SPOE 2.0 section 3.5.

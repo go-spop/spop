@@ -26,7 +26,7 @@ func TestKVUnmarshalMalformed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			k := NewKV()
 
-			assert.Error(t, k.Unmarshal(tc.have))
+			assert.Error(t, k.UnmarshalBinary(tc.have))
 		})
 	}
 }

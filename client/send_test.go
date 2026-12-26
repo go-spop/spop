@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 	"github.com/go-spop/spop/message"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
@@ -115,8 +116,8 @@ func TestClientSendReportsAnAgentDisconnect(t *testing.T) {
 
 		reply := frame.NewFrame()
 		reply.Type = frame.TypeAgentDisconnect
-		reply.KV.Add("status-code", uint32(99))
-		reply.KV.Add("message", "no such user")
+		frametest.Add(reply, "status-code", uint32(99))
+		frametest.Add(reply, "message", "no such user")
 
 		_, err := reply.Encode(agent)
 		assert.NoError(t, err)

@@ -18,18 +18,18 @@ func FuzzUnmarshal(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		have := NewKV()
-		if have.Unmarshal(data) != nil {
+		if have.UnmarshalBinary(data) != nil {
 			return
 		}
 
-		encoded, err := have.Bytes()
+		encoded, err := have.AppendBinary(nil)
 		require.NoError(t, err)
 
 		again := NewKV()
-		require.NoError(t, again.Unmarshal(encoded))
+		require.NoError(t, again.UnmarshalBinary(encoded))
 		require.Len(t, again.Data(), len(have.Data()))
 
-		actual, err := again.Bytes()
+		actual, err := again.AppendBinary(nil)
 		require.NoError(t, err)
 		assert.Equal(t, encoded, actual)
 	})
@@ -54,12 +54,12 @@ func FuzzUnmarshalNB(f *testing.F) {
 		require.Len(t, have.Data(), int(count))
 
 		whole := NewKV()
-		require.NoError(t, whole.Unmarshal(data[:n]))
+		require.NoError(t, whole.UnmarshalBinary(data[:n]))
 
-		expected, err := have.Bytes()
+		expected, err := have.AppendBinary(nil)
 		require.NoError(t, err)
 
-		actual, err := whole.Bytes()
+		actual, err := whole.AppendBinary(nil)
 		require.NoError(t, err)
 		assert.Equal(t, expected, actual)
 	})

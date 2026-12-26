@@ -31,7 +31,7 @@ func TestReadLimitAcceptsOnlyTheTypesItWasGiven(t *testing.T) {
 			"ShouldAcceptHAProxyHelloAsAgent",
 			func(f *Frame) {
 				f.Type = TypeHAProxyHello
-				f.KV.Add("supported-versions", "2.0")
+				f.Payload = []byte{0x01, 'a', 0x00}
 			},
 			FromHAProxy,
 			true,
@@ -93,7 +93,7 @@ func TestReadLimitAcceptsOnlyTheTypesItWasGiven(t *testing.T) {
 func TestReadLimitRefusesBeforeReadingTheBody(t *testing.T) {
 	f := NewFrame()
 	f.Type = TypeAgentAck
-	f.Actions = action.Actions{action.NewSetVar(action.ScopeSession, "ip_score", uint32(42))}
+	f.Payload = payloadOf(t, action.Actions{action.NewSetVar(action.ScopeSession, "ip_score", uint32(42))})
 
 	buf := &bytes.Buffer{}
 

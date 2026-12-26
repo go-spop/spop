@@ -6,17 +6,19 @@
 package worker
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/message"
 	"github.com/go-spop/spop/request"
 )
 
-func (w *worker) processNotifyFrame(f *frame.Frame) {
+// processNotify answers the NOTIFY of that stream and frame, and releases its
+// messages.
+func (w *worker) processNotify(streamID, frameID uint64, messages *message.Messages) {
 	defer w.inflight.Done()
 
 	defer func() {
@@ -30,18 +32,19 @@ func (w *worker) processNotifyFrame(f *frame.Frame) {
 	// ACK was still going out, which is not what "in flight" means.
 	defer w.releaseSlot()
 
-	defer frame.ReleaseFrame(f)
+	defer messages.Reset()
 
 	req := request.AcquireRequest()
 	defer request.ReleaseRequest(req)
 
-	req.StreamID = f.StreamID
-	req.FrameID = f.FrameID
+	req.StreamID = streamID
+	req.FrameID = frameID
 	req.EngineID = w.engineID
 	req.MaxFrameSize = w.frameLimit()
-	req.Messages = f.Messages
+	req.Messages = messages
 
-	if err := w.answer(f, req); err != nil {
+	// Not those of req, which a handler can write to.
+	if err := w.answer(notify{streamID, frameID}, req); err != nil {
 		// Not a failure: the connection said goodbye while this handler was
 		// working, and holding the ACK back is what that goodbye promised. The
 		// teardown that sent it is already under way.
@@ -68,10 +71,10 @@ func (w *worker) processNotifyFrame(f *frame.Frame) {
 // others that wait for an answer on this connection, and HAProxy takes an ACK without
 // actions for a success. So the answer is then the variable for errors, with what the
 // error handler adds if that can be sent too.
-func (w *worker) answer(f *frame.Frame, req *request.Request) error {
+func (w *worker) answer(id notify, req *request.Request) error {
 	err := w.handler(w.ctx, req)
 	if err == nil {
-		if err = w.sendAck(f, req.Actions); !errors.Is(err, errUnsendable) {
+		if err = w.sendAck(id, req.Actions); !errors.Is(err, errUnsendable) {
 			return err
 		}
 	}
@@ -90,14 +93,14 @@ func (w *worker) answer(f *frame.Frame, req *request.Request) error {
 			return a.Scope == action.ScopeTransaction && a.Name == w.errorVariable && (a.Type == action.TypeUnsetVar || a.Value == nil)
 		})
 
-		if err = w.sendAck(f, append(failed, req.Actions...)); !errors.Is(err, errUnsendable) {
+		if err = w.sendAck(id, append(failed, req.Actions...)); !errors.Is(err, errUnsendable) {
 			return err
 		}
 
 		w.logger.ErrorContext(w.ctx, "the answer of the error handler was dropped", "error", err, "stream", req.StreamID, "frame", req.FrameID)
 	}
 
-	return w.sendAck(f, failed)
+	return w.sendAck(id, failed)
 }
 
 // errorCode returns what HAProxy sets the variable of "option set-on-error" to if an
@@ -110,20 +113,29 @@ func errorCode(err error) int64 {
 	return errorCodeAgent + int64(statusCodeUnknown)
 }
 
-// encodeAck returns the ACK for f with actions, or an error if they have a value
+// notify is the STREAM-ID and the FRAME-ID of a NOTIFY, which section 3.2.7 has its
+// ACK repeat.
+type notify struct {
+	streamID uint64
+	frameID  uint64
+}
+
+// encodeAck returns the ACK for id with actions, or an error if they have a value
 // that SPOP has no type for, or are larger than what the connection agreed on.
-func (w *worker) encodeAck(f *frame.Frame, actions action.Actions) ([]byte, error) {
-	ack := frame.AcquireFrame()
-	defer frame.ReleaseFrame(ack)
-
+func (w *worker) encodeAck(id notify, actions action.Actions) ([]byte, error) {
+	ack := frame.NewFrame()
 	ack.Type = frame.TypeAgentAck
-	ack.StreamID = f.StreamID
-	ack.FrameID = f.FrameID
-	ack.Actions = actions
+	ack.StreamID = id.streamID
+	ack.FrameID = id.frameID
 
-	var buf bytes.Buffer
+	var err error
 
-	if _, err := ack.Encode(&buf); err != nil {
+	if ack.Payload, err = actions.AppendBinary(nil); err != nil {
+		return nil, err
+	}
+
+	buf, err := ack.AppendBinary(nil)
+	if err != nil {
 		return nil, err
 	}
 
@@ -131,10 +143,10 @@ func (w *worker) encodeAck(f *frame.Frame, actions action.Actions) ([]byte, erro
 		return nil, fmt.Errorf("%w: %d exceeds the %d byte maximum", frame.ErrFrameTooBig, ack.Len, w.frameLimit())
 	}
 
-	return buf.Bytes(), nil
+	return buf, nil
 }
 
-// sendAck sends the ACK for f with actions, unless this connection has already said
+// sendAck sends the ACK for id with actions, unless this connection has already said
 // goodbye. The error is errUnsendable if nothing was sent because of the actions.
 //
 // The lock spans the check and the write so the two cannot interleave with
@@ -148,7 +160,7 @@ func (w *worker) encodeAck(f *frame.Frame, actions action.Actions) ([]byte, erro
 // capability would have allowed an ACK to leave on a sibling of the same engine; this
 // agent does not advertise it, so an ACK whose own connection has gone is dropped
 // rather than rerouted.
-func (w *worker) sendAck(f *frame.Frame, actions action.Actions) error {
+func (w *worker) sendAck(id notify, actions action.Actions) error {
 	w.sendMu.Lock()
 	defer w.sendMu.Unlock()
 
@@ -156,7 +168,7 @@ func (w *worker) sendAck(f *frame.Frame, actions action.Actions) error {
 		return errAfterDisconnect
 	}
 
-	ack, err := w.encodeAck(f, actions)
+	ack, err := w.encodeAck(id, actions)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errUnsendable, err)
 	}

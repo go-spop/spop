@@ -60,11 +60,11 @@ func assertGetAs[T typeddata.Decoded](t *testing.T, expected T) {
 	have.Add("other", nil)
 	have.Add("item", expected)
 
-	data, err := have.Bytes()
+	data, err := have.AppendBinary(nil)
 	require.NoError(t, err)
 
 	kv := NewKV()
-	require.NoError(t, kv.Unmarshal(data))
+	require.NoError(t, kv.UnmarshalBinary(data))
 
 	actual, err := kv.GetAs[T]("item")
 	require.NoError(t, err)

@@ -11,14 +11,26 @@ import (
 	"github.com/go-spop/spop/varint"
 )
 
-// Unmarshal decodes a LIST-OF-ACTIONS.
+// UnmarshalBinary replaces the actions with those of a LIST-OF-ACTIONS. It
+// implements [encoding.BinaryUnmarshaler].
 //
 // Section 3.4 gives the list no item count, so entries are read back to back
-// until the buffer is exhausted, exactly as Marshal writes them. Every length
+// until the buffer is exhausted, exactly as AppendBinary writes them. Every length
 // the peer declares is checked against what is left before it is used: the
 // payload is peer-chosen, so a truncated or oversized field is malformed input
 // rather than a slice expression to trust.
-func Unmarshal(buf []byte) (Actions, error) {
+func (actions *Actions) UnmarshalBinary(buf []byte) error {
+	list, err := unmarshal(buf)
+	if err != nil {
+		return err
+	}
+
+	*actions = list
+
+	return nil
+}
+
+func unmarshal(buf []byte) (Actions, error) {
 	actions := make(Actions, 0)
 
 	for len(buf) > 0 {
@@ -65,7 +77,7 @@ func Unmarshal(buf []byte) (Actions, error) {
 		buf = buf[1:]
 
 		// VAR-NAME is a bare length-prefixed string, not a TYPED-DATA one,
-		// which is what Marshal writes and what section 3.4's <STRING> means
+		// which is what AppendBinary writes and what section 3.4's <STRING> means
 		// here.
 		nameLen, n := varint.Uvarint(buf)
 		if n < 0 {

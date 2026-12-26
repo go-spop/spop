@@ -10,8 +10,9 @@ import (
 	"github.com/go-spop/spop/varint"
 )
 
-// Encode appends the messages to buf as a LIST-OF-MESSAGES (section 3.2).
-func (m *Messages) Encode(buf []byte) ([]byte, error) {
+// AppendBinary appends the messages to buf as a LIST-OF-MESSAGES (section 3.2). It
+// implements [encoding.BinaryAppender].
+func (m *Messages) AppendBinary(buf []byte) ([]byte, error) {
 	for _, message := range *m {
 		args := len(message.KV.Data())
 		if args > maxArgs {
@@ -24,12 +25,11 @@ func (m *Messages) Encode(buf []byte) ([]byte, error) {
 		buf = append(buf, message.Name...)
 		buf = append(buf, byte(args))
 
-		list, err := message.KV.Bytes()
-		if err != nil {
+		var err error
+
+		if buf, err = message.KV.AppendBinary(buf); err != nil {
 			return nil, err
 		}
-
-		buf = append(buf, list...)
 	}
 
 	return buf, nil

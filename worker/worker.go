@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/message"
+	"github.com/go-spop/spop/payload/kv"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 )
@@ -402,12 +404,12 @@ func (w *worker) run() error {
 
 	buf := bufio.NewReader(w.conn.Reader())
 
+	// One frame for all that are read. What a handler gets of it is decoded before
+	// the next one is read into it.
+	f := frame.NewFrame()
+
 	for {
-		f := frame.AcquireFrame()
-
 		if err := w.awaitFrame(buf); err != nil {
-			frame.ReleaseFrame(f)
-
 			if w.conn.IsClosed() {
 				return nil
 			}
@@ -416,19 +418,10 @@ func (w *worker) run() error {
 		}
 
 		if err := f.ReadLimit(buf, w.frameLimit(), frame.FromHAProxy); err != nil {
-			frame.ReleaseFrame(f)
-
 			return w.readFailed(err)
 		}
 
-		transferred, done, err := w.dispatch(f)
-
-		// One release for every acquire, decided in one place. Each exit inside
-		// dispatch used to carry its own release, and six of them did not.
-		if !transferred {
-			frame.ReleaseFrame(f)
-		}
-
+		done, err := w.dispatch(f)
 		if err != nil {
 			return err
 		}
@@ -439,24 +432,56 @@ func (w *worker) run() error {
 	}
 }
 
-// dispatch handles one decoded frame.
-//
-// transferred reports that ownership of the frame moved elsewhere and the
-// caller must NOT release it. Only a NOTIFY transfers: its goroutine outlives
-// this iteration and releases the frame itself. done reports that the
-// connection should close with no error.
-func (w *worker) dispatch(f *frame.Frame) (transferred bool, done bool, err error) {
+// decode returns the payload of a frame: the list of a HELLO or a DISCONNECT, or the
+// messages of a NOTIFY. Nothing of the frame is in them, so they stay valid when it is
+// read into again.
+func decode(f *frame.Frame) (list *kv.KV, messages *message.Messages, err error) {
+	switch f.Type {
+	case frame.TypeHAProxyHello, frame.TypeHAProxyDisconnect:
+		list = kv.NewKV()
+
+		if err = list.UnmarshalBinary(f.Payload); err != nil {
+			return nil, nil, err
+		}
+
+		if err = checkHello(list); err != nil {
+			return nil, nil, err
+		}
+
+	case frame.TypeNotify:
+		messages = message.NewMessages()
+
+		if err = messages.UnmarshalBinary(f.Payload); err != nil {
+			messages.Reset()
+
+			return nil, nil, err
+		}
+	}
+
+	return list, messages, nil
+}
+
+// dispatch handles one frame. done reports that the connection should close with
+// no error.
+func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
+	// Before anything else, so that a payload which is malformed is what the peer
+	// is told about, whatever else is wrong with the frame.
+	list, messages, err := decode(f)
+	if err != nil {
+		return false, w.readFailed(err)
+	}
+
 	switch f.Type {
 	case frame.TypeHAProxyHello:
 		if w.ready {
 			w.disconnect(statusCodeInvalidFrame, "unexpected HAProxyHello frame, handshake already completed")
-			return false, false, fmt.Errorf("worker already ready, but got HAProxyHello frame")
+			return false, fmt.Errorf("worker already ready, but got HAProxyHello frame")
 		}
 
-		agreed, disconnectErr := negotiate(f)
+		agreed, disconnectErr := negotiate(list, f.Len)
 		if disconnectErr != nil {
 			w.disconnect(disconnectErr.code, disconnectErr.message)
-			return false, false, fmt.Errorf("handshake failed: %w", disconnectErr)
+			return false, fmt.Errorf("handshake failed: %w", disconnectErr)
 		}
 
 		w.maxFrameSize = agreed.maxFrameSize
@@ -464,7 +489,7 @@ func (w *worker) dispatch(f *frame.Frame) (transferred bool, done bool, err erro
 		// Kept for the Request the handler sees. Section 3.2.1 names engine-id
 		// as the value an agent could group connections by; this agent does not
 		// group them, so it is reported and nothing more.
-		w.engineID = f.EngineID
+		w.engineID, _ = list.GetAs[string](helloKeyEngineID)
 
 		// No handler runs before the handshake is over, so nothing else reads this.
 		if w.engineID != "" {
@@ -475,38 +500,40 @@ func (w *worker) dispatch(f *frame.Frame) (transferred bool, done bool, err erro
 			// The AGENT-HELLO could not be written, so an AGENT-DISCONNECT
 			// cannot be either. Section 3.2.3's "error during the HELLO
 			// handshake" sequence is unreachable once the socket is failing.
-			return false, false, fmt.Errorf("error send AgentHello frame: %w", err)
+			return false, fmt.Errorf("error send AgentHello frame: %w", err)
 		}
 
-		if f.Healthcheck {
-			return false, true, nil
+		if healthcheck, _ := list.GetAs[bool](helloKeyHealthcheck); healthcheck {
+			return true, nil
 		}
 
 		w.ready = true
 
-		return false, false, nil
+		return false, nil
 
 	case frame.TypeHAProxyDisconnect:
 		if !w.ready {
 			w.disconnect(statusCodeInvalidFrame, "unexpected HAProxyDisconnect frame before the handshake")
-			return false, false, fmt.Errorf("worker not ready, but got HAProxyDisconnect frame")
+			return false, fmt.Errorf("worker not ready, but got HAProxyDisconnect frame")
 		}
 
 		err := w.sendAgentDisconnect(statusCodeNormal, "connection closed by server")
 
 		// Only now, so that a slow logger doesn't keep the peer waiting.
-		w.logDisconnect(f)
+		w.logDisconnect(list)
 
 		if err != nil {
-			return false, false, fmt.Errorf("error send AgentDisconnect frame: %w", err)
+			return false, fmt.Errorf("error send AgentDisconnect frame: %w", err)
 		}
 
-		return false, true, nil
+		return true, nil
 
 	case frame.TypeNotify:
 		if !w.ready {
+			messages.Reset()
 			w.disconnect(statusCodeInvalidFrame, "unexpected Notify frame before the handshake")
-			return false, false, fmt.Errorf("worker not ready, but got Notify frame")
+
+			return false, fmt.Errorf("worker not ready, but got Notify frame")
 		}
 
 		// Backpressure rather than rejection: SPOP has no per-stream refusal.
@@ -524,18 +551,19 @@ func (w *worker) dispatch(f *frame.Frame) (transferred bool, done bool, err erro
 			// The drain began while this NOTIFY waited for capacity. Not
 			// dispatching it is the same policy as for one arriving after the
 			// drain starts.
-			return false, true, w.drain()
+			messages.Reset()
+
+			return true, w.drain()
 		}
 
-		// The goroutine owns the frame from here: it reads the payload after
-		// this iteration has moved on, and releases it when the handler
-		// returns and its ACK is written.
+		// The goroutine owns the messages from here, and releases them when the
+		// handler has returned and its ACK is written.
 		w.inflight.Add(1)
 		w.owed.Add(1)
 
-		go w.processNotifyFrame(f)
+		go w.processNotify(f.StreamID, f.FrameID, messages)
 
-		return true, false, nil
+		return false, nil
 
 	// Defensive rather than expected: run reads with frame.FromHAProxy, so a
 	// type this switch does not handle is refused at the header and never
@@ -546,6 +574,6 @@ func (w *worker) dispatch(f *frame.Frame) (transferred bool, done bool, err erro
 	default:
 		w.disconnect(statusCodeInvalidFrame, "unexpected frame type")
 
-		return false, false, fmt.Errorf("unexpected frame type: %v", f.Type)
+		return false, fmt.Errorf("unexpected frame type: %v", f.Type)
 	}
 }

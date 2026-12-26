@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 	"github.com/go-spop/spop/request"
 )
 
@@ -32,12 +33,11 @@ func TestWorkerAcceptsInboundFrameWithinNegotiatedSize(t *testing.T) {
 	conn := startWorker(t)
 	reader := completeHandshake(t, conn)
 
-	disconnect := frame.AcquireFrame()
-	defer frame.ReleaseFrame(disconnect)
+	disconnect := frame.NewFrame()
 
 	disconnect.Type = frame.TypeHAProxyDisconnect
-	disconnect.KV.Add("status-code", uint32(0))
-	disconnect.KV.Add("message", "goodbye")
+	frametest.Add(disconnect, "status-code", uint32(0))
+	frametest.Add(disconnect, "message", "goodbye")
 
 	_, err := disconnect.Encode(conn)
 	require.NoError(t, err)
@@ -59,8 +59,7 @@ func TestWorkerWritesAckWithinNegotiatedSize(t *testing.T) {
 	conn := startWorkerWith(t, handler)
 	reader := completeHandshake(t, conn)
 
-	notify := frame.AcquireFrame()
-	defer frame.ReleaseFrame(notify)
+	notify := frame.NewFrame()
 
 	notify.Type = frame.TypeNotify
 	notify.StreamID = 1
@@ -82,7 +81,6 @@ func completeHandshake(t *testing.T, conn net.Conn) *bufio.Reader {
 		kvItem{"max-frame-size", uint32(negotiatedSize)},
 		kvItem{"capabilities", ""},
 	)
-	defer frame.ReleaseFrame(hello)
 
 	_, err := hello.Encode(conn)
 	require.NoError(t, err)

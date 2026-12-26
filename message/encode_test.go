@@ -46,12 +46,12 @@ func TestMessagesEncode(t *testing.T) {
 			have := NewMessages()
 			tc.have(have)
 
-			actual, err := have.Encode(nil)
+			actual, err := have.AppendBinary(nil)
 			require.NoError(t, err)
 			assert.Equal(t, tc.expected, string(actual))
 
 			decoded := NewMessages()
-			require.NoError(t, decoded.Decode(actual))
+			require.NoError(t, decoded.UnmarshalBinary(actual))
 			assert.Equal(t, have.Len(), decoded.Len())
 		})
 	}
@@ -65,17 +65,17 @@ func TestMessagesEncodeErrors(t *testing.T) {
 		kv.Add(strconv.Itoa(i), nil)
 	}
 
-	_, err := messages.Encode(nil)
+	_, err := messages.AppendBinary(nil)
 	require.NoError(t, err)
 
 	kv.Add("255", nil)
 
-	_, err = messages.Encode(nil)
+	_, err = messages.AppendBinary(nil)
 	require.ErrorIs(t, err, ErrTooManyArguments)
 
 	messages = NewMessages()
 	messages.Add("auth").KV.Add("arg", struct{}{})
 
-	_, err = messages.Encode(nil)
+	_, err = messages.AppendBinary(nil)
 	require.Error(t, err)
 }

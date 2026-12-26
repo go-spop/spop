@@ -5,24 +5,6 @@
 
 package frame
 
-import (
-	"github.com/go-spop/spop/action"
-	"github.com/go-spop/spop/message"
-	"github.com/go-spop/spop/payload/kv"
-)
-
-// AcquireFrame returns an empty frame from the pool.
-func AcquireFrame() *Frame {
-	return framePool.Get()
-}
-
-// ReleaseFrame returns frame to the pool, with its messages. None of it can be
-// used afterwards.
-func ReleaseFrame(frame *Frame) {
-	frame.Reset()
-	framePool.Put(frame)
-}
-
 // Type is the FRAME-TYPE of section 3.2.2.
 type Type byte
 
@@ -51,59 +33,45 @@ const (
 	TypeAgentAck Type = 0x67
 )
 
-// Frame is a frame of any type. Which of KV, Messages and Actions is used depends
-// on the type.
-type Frame struct {
-	Len          uint32
-	Type         Type
-	Flags        uint32
-	EngineID     string
-	StreamID     uint64
-	FrameID      uint64
-	Healthcheck  bool
-	MaxFrameSize uint32
-	KV           *kv.KV
-	Messages     *message.Messages
-	Actions      action.Actions
-
-	tmp       [5]byte
-	varintBuf [10]byte
-}
-
-// NewFrame creates and returns new Frame
-// Fin byte in Flags already set.
-func NewFrame() *Frame {
-	f := &Frame{
-		Flags:    flagFin,
-		KV:       kv.AcquireKV(),
-		Messages: message.NewMessages(),
+// known reports whether t is a type that section 3.2.2 has.
+func (t Type) known() bool {
+	switch t {
+	case TypeHAProxyHello, TypeHAProxyDisconnect, TypeNotify, TypeAgentHello, TypeAgentDisconnect, TypeAgentAck:
+		return true
+	default:
+		return false
 	}
-
-	return f
 }
 
-// Reset empties the frame.
-func (f *Frame) Reset() {
-	f.Len = 0
-	f.Type = 0
-	f.Flags = flagFin
-	f.EngineID = ""
-	f.StreamID = 0
-	f.FrameID = 0
-	f.Healthcheck = false
-	f.MaxFrameSize = 0
+// Frame is a frame of any type.
+type Frame struct {
+	// Len is the FRAME-LENGTH that was read or written, which counts all of the
+	// frame but itself.
+	Len      uint32
+	Type     Type
+	Flags    uint32
+	StreamID uint64
+	FrameID  uint64
 
-	f.Actions = nil
-	f.Messages.Reset()
-	f.KV.Reset()
+	// Payload is the FRAME-PAYLOAD. That of a frame which was read is only valid until
+	// the frame is read into again, as it is part of a buffer that is then used again.
+	Payload []byte
+
+	// buf has what was read after the FRAME-LENGTH and the FRAME-TYPE.
+	buf []byte
 }
 
-// IsFin returns true, if the frame has the FIN flag..
+// NewFrame returns a frame with the FIN flag, which all frames must have.
+func NewFrame() *Frame {
+	return &Frame{Flags: flagFin}
+}
+
+// IsFin returns true, if the frame has the FIN flag.
 func (f *Frame) IsFin() bool {
 	return f.Flags&flagFin > 0
 }
 
-// IsAbort returns true, if the frame has the ABORT flag..
+// IsAbort returns true, if the frame has the ABORT flag.
 func (f *Frame) IsAbort() bool {
 	return f.Flags&flagAbort > 0
 }

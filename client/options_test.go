@@ -9,8 +9,10 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/internal/frametest"
 )
 
 func TestOptions(t *testing.T) {
@@ -46,8 +48,11 @@ func TestOptions(t *testing.T) {
 			f := frame.NewFrame()
 			assert.NoError(t, f.Read(server))
 
+			list, err := frametest.List(f)
+			require.NoError(t, err)
+
 			actual := map[string]any{}
-			for _, item := range f.KV.Data() {
+			for _, item := range list.Data() {
 				actual[item.Name] = item.Value
 			}
 

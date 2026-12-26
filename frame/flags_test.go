@@ -14,7 +14,6 @@ import (
 
 func TestFrameEncodeRejectsAbortWithoutFin(t *testing.T) {
 	f := NewFrame()
-	defer ReleaseFrame(f)
 
 	f.Type = TypeAgentAck
 	f.Flags = flagAbort
@@ -29,7 +28,6 @@ func TestFrameEncodeRejectsAbortWithoutFin(t *testing.T) {
 
 func TestFrameEncodeAcceptsAbortWithFin(t *testing.T) {
 	f := NewFrame()
-	defer ReleaseFrame(f)
 
 	f.Type = TypeAgentAck
 	f.Flags = flagFin | flagAbort
@@ -44,7 +42,6 @@ func TestFrameEncodeAcceptsAbortWithFin(t *testing.T) {
 
 func TestFrameEncodeAcceptsFinAlone(t *testing.T) {
 	f := NewFrame()
-	defer ReleaseFrame(f)
 
 	f.Type = TypeAgentAck
 
