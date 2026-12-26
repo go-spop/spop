@@ -54,6 +54,27 @@ func WithWriteTimeout(d time.Duration) Option {
 	return func(a *Agent) { a.timeouts.Write = d }
 }
 
+// WithMaxFrameSize sets the largest frame that the agent agrees to, in bytes. A
+// connection uses that or what HAProxy asks for with "max-frame-size" of its
+// spoe-agent, whichever is lower (section 3.2.5). It is [MaxFrameSize] by default,
+// and with zero.
+//
+// What is below 256 counts as 256, which is the least that section 3.2 allows, and
+// what is above MaxFrameSize as that.
+//
+// A frame is all that a request can have of a message and its arguments, and all
+// that its answer can have of actions. HAProxy doesn't send what doesn't fit, so set
+// this for what the messages need, and not lower.
+func WithMaxFrameSize(n uint32) Option {
+	return func(a *Agent) {
+		if n == 0 {
+			n = MaxFrameSize
+		}
+
+		a.maxFrameSize = min(max(n, minFrameSize), MaxFrameSize)
+	}
+}
+
 // WithMaxInFlight bounds how many NOTIFY handlers one connection may run at
 // once. Set it at or below HAProxy's own "max-waiting-frames". Zero or less
 // disables the limit.
@@ -146,11 +167,12 @@ func NewAgent(handler Handler, opts ...Option) *Agent {
 			Handshake: DefaultHandshakeTimeout,
 			Write:     DefaultWriteTimeout,
 		},
-		maxInFlight: DefaultMaxInFlight,
-		ctx:         ctx,
-		cancel:      cancel,
-		done:        make(chan struct{}),
-		conns:       make(map[*transport.Conn]struct{}),
+		maxInFlight:  DefaultMaxInFlight,
+		maxFrameSize: MaxFrameSize,
+		ctx:          ctx,
+		cancel:       cancel,
+		done:         make(chan struct{}),
+		conns:        make(map[*transport.Conn]struct{}),
 	}
 
 	for _, opt := range opts {
@@ -175,6 +197,7 @@ type Agent struct {
 	logger        *slog.Logger
 	timeouts      timeouts
 
+	maxFrameSize   uint32
 	maxInFlight    int
 	maxConnections int
 
@@ -363,6 +386,7 @@ func (agent *Agent) Serve(listener net.Listener) error {
 				ErrorHandler:  agent.errorHandler,
 				Logger:        agent.log(),
 				timeouts:      agent.timeouts,
+				MaxFrameSize:  agent.maxFrameSize,
 				MaxInFlight:   agent.maxInFlight,
 				Done:          agent.done,
 				BaseContext:   agent.ctx,

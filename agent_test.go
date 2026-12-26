@@ -70,6 +70,30 @@ func TestNewMaxInFlight(t *testing.T) {
 	}
 }
 
+func TestNewMaxFrameSize(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     []Option
+		expected uint32
+	}{
+		{"ShouldUseDefault", nil, MaxFrameSize},
+		{"ShouldUseOption", []Option{WithMaxFrameSize(4096)}, 4096},
+		{"ShouldUseDefaultForZero", []Option{WithMaxFrameSize(0)}, MaxFrameSize},
+		{"ShouldUseFloor", []Option{WithMaxFrameSize(256)}, 256},
+		{"ShouldRaiseToFloor", []Option{WithMaxFrameSize(255)}, 256},
+		{"ShouldUseMaximum", []Option{WithMaxFrameSize(MaxFrameSize)}, MaxFrameSize},
+		{"ShouldLowerToMaximum", []Option{WithMaxFrameSize(MaxFrameSize + 1)}, MaxFrameSize},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			actual := NewAgent(noopHandler, tc.have...)
+
+			assert.Equal(t, tc.expected, actual.maxFrameSize)
+		})
+	}
+}
+
 func TestNewMaxConnections(t *testing.T) {
 	testCases := []struct {
 		name      string

@@ -49,6 +49,23 @@ func TestAgentMaxInFlightReachesTheWorker(t *testing.T) {
 	close(release)
 }
 
+func TestAgentMaxFrameSizeReachesTheWorker(t *testing.T) {
+	a := NewAgent(noopHandler, WithLogger(slog.New(slog.DiscardHandler)), WithMaxFrameSize(4096))
+	shutdownOnCleanup(t, a)
+
+	addr, _ := serveOnAnEphemeralPort(t, a)
+
+	_, reader := dialAndSendHello(t, addr)
+
+	actual := readAgentFrame(t, reader)
+
+	require.Equal(t, frame.TypeAgentHello, actual.frameType)
+
+	size, ok := actual.kv.Get("max-frame-size")
+	assert.True(t, ok)
+	assert.Equal(t, uint32(4096), size.Any())
+}
+
 func TestAgentMaxConnectionsServesOneAtATime(t *testing.T) {
 	a := NewAgent(noopHandler, WithLogger(slog.New(slog.DiscardHandler)), WithMaxConnections(1))
 	shutdownOnCleanup(t, a)
