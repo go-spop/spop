@@ -53,7 +53,8 @@ func TestClientSend(t *testing.T) {
 			c := NewClient(conn)
 			require.NoError(t, c.Hello())
 
-			messages := spop.NewMessages()
+			var messages spop.Messages
+
 			messages.Add("auth").Args.Add("cookie", "session=1")
 
 			actual, err := c.Send(542, 3, messages)
@@ -68,7 +69,7 @@ func TestClientSend(t *testing.T) {
 
 func TestClientSendTakesNilForNoMessages(t *testing.T) {
 	conn := connect(t, func(_ context.Context, req *spop.Request) error {
-		assert.Empty(t, *req.Messages)
+		assert.Empty(t, req.Messages)
 
 		req.Actions.SetVar(spop.ScopeTransaction, "seen", true)
 
@@ -100,7 +101,7 @@ func TestClientSendReportsAnAgentDisconnect(t *testing.T) {
 		assert.NoError(t, err)
 	}()
 
-	actual, err := c.Send(542, 3, spop.NewMessages())
+	actual, err := c.Send(542, 3, nil)
 
 	assert.Nil(t, actual)
 	assert.Equal(t, &DisconnectError{99, "no such user"}, err)

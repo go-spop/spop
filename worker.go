@@ -432,7 +432,7 @@ func (w *worker) run() error {
 // decode returns the payload of a frame: the list of a HELLO or a DISCONNECT, or the
 // messages of a NOTIFY. Nothing of the frame is in them, so they stay valid when it is
 // read into again.
-func decode(f *frame.Frame) (list *KV, messages *Messages, err error) {
+func decode(f *frame.Frame) (list *KV, messages Messages, err error) {
 	switch f.Type {
 	case frame.TypeHAProxyHello, frame.TypeHAProxyDisconnect:
 		list = NewKV()
@@ -446,11 +446,7 @@ func decode(f *frame.Frame) (list *KV, messages *Messages, err error) {
 		}
 
 	case frame.TypeNotify:
-		messages = NewMessages()
-
 		if err = messages.UnmarshalBinary(f.Payload); err != nil {
-			messages.Reset()
-
 			return nil, nil, err
 		}
 	}
@@ -527,7 +523,6 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 
 	case frame.TypeNotify:
 		if !w.ready {
-			messages.Reset()
 			w.disconnect(statusCodeInvalidFrame, "unexpected Notify frame before the handshake")
 
 			return false, fmt.Errorf("worker not ready, but got Notify frame")
@@ -548,13 +543,9 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 			// The drain began while this NOTIFY waited for capacity. Not
 			// dispatching it is the same policy as for one arriving after the
 			// drain starts.
-			messages.Reset()
-
 			return true, w.drain()
 		}
 
-		// The goroutine owns the messages from here, and releases them when the
-		// handler has returned and its ACK is written.
 		w.inflight.Add(1)
 		w.owed.Add(1)
 

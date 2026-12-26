@@ -10,30 +10,3 @@ type Message struct {
 	Name string
 	Args *KV
 }
-
-func newMessage() *Message {
-	m := &Message{
-		Args: acquireKV(),
-	}
-
-	return m
-}
-
-// acquireMessage returns an empty message from the pool.
-func acquireMessage() *Message {
-	return messagePool.Get()
-}
-
-// releaseMessage returns m to the pool. It must not be used afterwards.
-func releaseMessage(m *Message) {
-	m.Reset()
-	messagePool.Put(m)
-}
-
-// Reset empties the message.
-func (m *Message) Reset() {
-	m.Name = ""
-
-	releaseKV(m.Args)
-	m.Args = acquireKV()
-}

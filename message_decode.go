@@ -15,17 +15,15 @@ import (
 // implements [encoding.BinaryUnmarshaler].
 func (m *Messages) UnmarshalBinary(buf []byte) error {
 	for len(buf) != 0 {
-		message := acquireMessage()
+		message := &Message{Args: NewKV()}
 
 		messageNameLen, n := varint.Uvarint(buf)
 		if n < 0 {
-			releaseMessage(message)
 			return fmt.Errorf("error decode message, truncated name length varint")
 		}
 
 		buf = buf[n:]
 		if uint64(len(buf)) < messageNameLen {
-			releaseMessage(message)
 			return fmt.Errorf("error decode message, name length %d exceeds %d remaining bytes", messageNameLen, len(buf))
 		}
 
@@ -33,7 +31,6 @@ func (m *Messages) UnmarshalBinary(buf []byte) error {
 		buf = buf[messageNameLen:]
 
 		if len(buf) == 0 {
-			releaseMessage(message)
 			return fmt.Errorf("error decode message %q, missing NB-ARGS byte", message.Name)
 		}
 
@@ -42,7 +39,6 @@ func (m *Messages) UnmarshalBinary(buf []byte) error {
 
 		n, err := message.Args.unmarshalNB(buf, nbArgs)
 		if err != nil {
-			releaseMessage(message)
 			return err
 		}
 
