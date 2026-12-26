@@ -11,21 +11,42 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strconv"
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/message"
 )
 
+// minFrameSize is the least that an agent can agree to. Section 3.2: "The maximum size
+// supported by peers for a frame must be greater than or equal to 256 bytes." With
+// less, not even the frame to disconnect with could be sent.
+const minFrameSize = 256
+
 // Client is a simple client for spop protocol, this should only be used for testing purpose.
 type Client struct {
 	conn   net.Conn
 	reader io.Reader
+	hello  hello
+
+	// maxFrameSize is what the agent agreed to, and zero before that.
+	maxFrameSize uint32
 }
 
 // NewClient create a new Client for an established connection.
-func NewClient(conn net.Conn) Client {
-	return Client{conn: conn, reader: bufio.NewReader(conn)}
+func NewClient(conn net.Conn, options ...Option) Client {
+	c := Client{
+		conn:   conn,
+		reader: bufio.NewReader(conn),
+		// Section 3.2.4 requires the "Major.Minor" format, not a bare major.
+		hello: hello{versions: "2.0", maxFrameSize: 16 * 1024},
+	}
+
+	for _, option := range options {
+		option(&c.hello)
+	}
+
+	return c
 }
 
 // Init initialize the client by sending the HAProxyHello frame.
@@ -36,10 +57,17 @@ func (c *Client) Init() error {
 	f.Type = frame.TypeHAProxyHello
 	f.StreamID = 0
 	f.FrameID = 0
-	// Section 3.2.4 requires the "Major.Minor" format, not a bare major.
-	f.KV.Add("supported-versions", "2.0")
-	f.KV.Add("max-frame-size", uint32(16*1024))
-	f.KV.Add("capabilities", "")
+	f.KV.Add("supported-versions", c.hello.versions)
+	f.KV.Add("max-frame-size", c.hello.maxFrameSize)
+	f.KV.Add("capabilities", c.hello.capabilities)
+
+	if c.hello.engineID != "" {
+		f.KV.Add("engine-id", c.hello.engineID)
+	}
+
+	if c.hello.healthcheck {
+		f.KV.Add("healthcheck", true)
+	}
 
 	err := c.send(f)
 	if err != nil {
@@ -58,19 +86,55 @@ func (c *Client) Init() error {
 		if responseFrame.FrameID != uint64(0) || responseFrame.StreamID != uint64(0) {
 			return fmt.Errorf("FrameID or StreamID mismatch")
 		}
+
+		return c.agree(responseFrame)
 	case frame.TypeAgentDisconnect:
 		return newDisconnectError(responseFrame)
 	default:
 		return fmt.Errorf("unexpected frame type: %v", responseFrame.Type)
 	}
+}
+
+// agree keeps the max-frame-size of the AGENT-HELLO. Section 3.2.5: "It must be lower
+// or equal to the value in the HAPROXY-HELLO frame. This value will be used for all
+// subsequent frames". It is an UINT32.
+func (c *Client) agree(f *frame.Frame) error {
+	value, _ := f.KV.Get("max-frame-size")
+
+	size, ok := value.(uint32)
+	if !ok && c.hello.anyInteger {
+		size, ok = toUint32(value)
+	}
+
+	if !ok {
+		return fmt.Errorf("%w: it is %v", ErrMaxFrameSize, value)
+	}
+
+	if size < minFrameSize || size > c.hello.maxFrameSize {
+		return fmt.Errorf("%w: it is %d, which is not from %d to the %d that was offered", ErrMaxFrameSize, size, minFrameSize, c.hello.maxFrameSize)
+	}
+
+	c.maxFrameSize = size
 
 	return nil
+}
+
+func (c *Client) frameLimit() uint32 {
+	if c.maxFrameSize == 0 {
+		return frame.MaxFrameSize
+	}
+
+	return c.maxFrameSize
 }
 
 func (c *Client) send(f *frame.Frame) error {
 	buf := bytes.NewBuffer(make([]byte, 0))
 	if _, err := f.Encode(buf); err != nil {
 		return err
+	}
+
+	if f.Len > c.frameLimit() {
+		return fmt.Errorf("%w: %d exceeds the %d byte maximum", frame.ErrFrameTooBig, f.Len, c.frameLimit())
 	}
 
 	n, err := c.conn.Write(buf.Bytes())
@@ -93,7 +157,8 @@ func (c *Client) Notify() error {
 }
 
 // Send sends messages in a NOTIFY frame, and returns the actions of the ACK frame
-// that answers it. It returns a DisconnectError if the agent disconnects instead.
+// that answers it. It returns a DisconnectError if the agent disconnects instead, and
+// frame.ErrFrameTooBig without sending anything if the agent doesn't accept that size.
 // Nil is the same as no messages.
 func (c *Client) Send(streamID, frameID uint64, messages *message.Messages) (action.Actions, error) {
 	f := frame.AcquireFrame()
@@ -121,7 +186,7 @@ func (c *Client) Send(streamID, frameID uint64, messages *message.Messages) (act
 	response := frame.AcquireFrame()
 	defer frame.ReleaseFrame(response)
 
-	if err := response.ReadLimit(c.reader, frame.MaxFrameSize, frame.FromAgent); err != nil {
+	if err := response.ReadLimit(c.reader, c.frameLimit(), frame.FromAgent); err != nil {
 		return nil, fmt.Errorf("error read AgentAck frame: %w", err)
 	}
 
@@ -157,7 +222,7 @@ func (c *Client) Stop() error {
 	responseFrame := frame.AcquireFrame()
 	defer frame.ReleaseFrame(responseFrame)
 
-	if err := responseFrame.ReadLimit(c.reader, frame.MaxFrameSize, frame.FromAgent); err != nil {
+	if err := responseFrame.ReadLimit(c.reader, c.frameLimit(), frame.FromAgent); err != nil {
 		return fmt.Errorf("error read AgentDisconnect frame: %w", err)
 	}
 
@@ -166,4 +231,18 @@ func (c *Client) Stop() error {
 	}
 
 	return nil
+}
+
+func toUint32(value any) (uint32, bool) {
+	// The value is an integer of any type, so its text has no other form than digits
+	// and a sign.
+	switch value.(type) {
+	case int32, int64, uint32, uint64:
+	default:
+		return 0, false
+	}
+
+	n, err := strconv.ParseUint(fmt.Sprint(value), 10, 32)
+
+	return uint32(n), err == nil
 }
