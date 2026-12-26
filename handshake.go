@@ -11,17 +11,6 @@ import (
 	"strings"
 )
 
-// disconnectError is a handshake failure the peer is entitled to be told about,
-// carrying the section 3.5 status code that names it.
-type disconnectError struct {
-	code    uint32
-	message string
-}
-
-func (e *disconnectError) Error() string {
-	return fmt.Sprintf("%s (status code %d)", e.message, e.code)
-}
-
 // negotiated is what the agent answers a HAPROXY-HELLO with, once the frame has
 // been checked against section 3.2.4.
 type negotiated struct {
@@ -63,29 +52,29 @@ func optional(list *KV, key string, kind Kind) error {
 // and a wrong one must be reported rather than trusted. A present-but-mistyped item
 // is treated as an unusable value, which is the same "value not found" the codes
 // describe.
-func negotiate(list *KV, frameLen, limit uint32) (negotiated, *disconnectError) {
+func negotiate(list *KV, frameLen, limit uint32) (negotiated, *DisconnectError) {
 	var out negotiated
 
 	versions, err := list.GetAs[string](helloKeySupportedVersions)
 	if err != nil {
-		return out, &disconnectError{statusCodeNoVersion, "no usable supported-versions in the HAProxyHello"}
+		return out, &DisconnectError{StatusNoVersion, "no usable supported-versions in the HAProxyHello"}
 	}
 
 	if !versionSupported(versions) {
-		return out, &disconnectError{
-			statusCodeBadVersion,
+		return out, &DisconnectError{
+			StatusBadVersion,
 			fmt.Sprintf("agent speaks SPOP %s, HAProxy announced %q", version, versions),
 		}
 	}
 
 	peerFrameSize, err := list.GetAs[uint32](helloKeyMaxFrameSize)
 	if err != nil {
-		return out, &disconnectError{statusCodeNoMaxFrameSize, "no usable max-frame-size in the HAProxyHello"}
+		return out, &DisconnectError{StatusNoFrameSize, "no usable max-frame-size in the HAProxyHello"}
 	}
 
 	if peerFrameSize < minFrameSize {
-		return out, &disconnectError{
-			statusCodeBadFrameSize,
+		return out, &DisconnectError{
+			StatusBadFrameSize,
 			fmt.Sprintf("max-frame-size %d is below the %d byte minimum", peerFrameSize, minFrameSize),
 		}
 	}
@@ -93,8 +82,8 @@ func negotiate(list *KV, frameLen, limit uint32) (negotiated, *disconnectError) 
 	// Section 3.2.4: "The HAPROXY-HELLO frame must be lower or equal to this
 	// value".
 	if frameLen > peerFrameSize {
-		return out, &disconnectError{
-			statusCodeFrameTooBig,
+		return out, &DisconnectError{
+			StatusTooBig,
 			fmt.Sprintf("the HAProxyHello has %d bytes, which exceeds its own max-frame-size of %d", frameLen, peerFrameSize),
 		}
 	}
@@ -104,7 +93,7 @@ func negotiate(list *KV, frameLen, limit uint32) (negotiated, *disconnectError) 
 	// are a fixed "pipelining", which section 3.2.1 makes symmetrical, so a peer
 	// that does not name it simply will not use it.
 	if _, err = list.GetAs[string](helloKeyCapabilities); err != nil {
-		return out, &disconnectError{statusCodeNoCapabilities, "no usable capabilities in the HAProxyHello"}
+		return out, &DisconnectError{StatusNoCapabilities, "no usable capabilities in the HAProxyHello"}
 	}
 
 	// Section 3.2.4: announce "the lower value between its maximum size allowed

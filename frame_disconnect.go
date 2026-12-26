@@ -17,10 +17,10 @@ import (
 // does so even if the write fails: the connection has committed to closing either
 // way, and an ACK sent after a failed goodbye is no more deliverable than one sent
 // after a good one.
-func (w *worker) sendAgentDisconnect(statusCode uint32, message string) error {
+func (w *worker) sendAgentDisconnect(status Status, message string) error {
 	list := NewKV()
 
-	list.Add("status-code", statusCode)
+	list.Add("status-code", uint32(status))
 	list.Add("message", message)
 
 	buf, err := encode(frame.TypeAgentDisconnect, list)
@@ -36,7 +36,7 @@ func (w *worker) sendAgentDisconnect(statusCode uint32, message string) error {
 // of this agent that HAProxy refused shows up.
 func (w *worker) logDisconnect(list *KV) {
 	code, _ := list.Get("status-code")
-	if status, ok := code.Uint(); ok && status == uint64(statusCodeNormal) {
+	if status, ok := code.Uint(); ok && status == uint64(StatusNormal) {
 		return
 	}
 

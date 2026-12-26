@@ -227,8 +227,8 @@ func (w *worker) writeFailed(err error) {
 // Only the first one is sent, and nothing after it. The peer is owed one
 // AGENT-DISCONNECT describing the first error, not a second describing the
 // consequence.
-func (w *worker) disconnect(statusCode uint32, message string) {
-	if err := w.sendAgentDisconnect(statusCode, message); err != nil {
+func (w *worker) disconnect(status Status, message string) {
+	if err := w.sendAgentDisconnect(status, message); err != nil {
 		w.logger.Warn("send AgentDisconnect frame", "error", err)
 	}
 }
@@ -421,7 +421,7 @@ func (w *worker) releaseSlot() {
 // which run's deferred close does.
 func (w *worker) drain() error {
 	w.inflight.Wait()
-	w.disconnect(statusCodeNormal, "agent is shutting down")
+	w.disconnect(StatusNormal, "agent is shutting down")
 
 	return nil
 }
@@ -443,25 +443,43 @@ func (w *worker) readFailed(err error) error {
 	// 2, also not when a timeout expired at the same moment.
 	case errors.Is(err, os.ErrDeadlineExceeded) && w.shuttingDown():
 		return w.drain()
+	}
+
+	status := statusOf(err)
+
+	switch status {
+	// What the connection failed with is of this side, and not for the peer.
+	case StatusIO, StatusInvalid:
+		w.disconnect(status, status.String())
 
 	// The peer went quiet: before the handshake that is section 2.2's "timeout
-	// hello", after it "timeout idle". Either way section 3.5's code 2 names it.
-	case errors.Is(err, os.ErrDeadlineExceeded):
-		w.disconnect(statusCodeTimeout, "timeout waiting for a frame")
+	// hello", after it "timeout idle".
+	case StatusTimeout:
+		w.disconnect(status, "timeout waiting for a frame")
 
-	// A frame above the negotiated ceiling is code 3's own condition.
-	case errors.Is(err, frame.ErrFrameTooBig):
-		w.disconnect(statusCodeFrameTooBig, err.Error())
-
-	case errors.Is(err, frame.ErrFragmented):
-		w.disconnect(statusCodeFragmentation, err.Error())
-
-	// Anything else Read rejects is a malformed frame.
 	default:
-		w.disconnect(statusCodeInvalidFrame, "invalid frame received")
+		w.disconnect(status, err.Error())
 	}
 
 	return fmt.Errorf("error read frame: %w", err)
+}
+
+// statusOf returns the status of section 3.5 for an error of a frame that was read.
+// What isn't one of the frame itself is one of the connection: the peer reset it, or
+// closed it within a frame.
+func statusOf(err error) Status {
+	switch {
+	case errors.Is(err, os.ErrDeadlineExceeded):
+		return StatusTimeout
+	case errors.Is(err, frame.ErrFrameTooBig):
+		return StatusTooBig
+	case errors.Is(err, frame.ErrFragmented):
+		return StatusFragmentation
+	case errors.Is(err, frame.ErrInvalid):
+		return StatusInvalid
+	default:
+		return StatusIO
+	}
 }
 
 // flush has the frames written that wait for it, and stops the writer.
@@ -568,19 +586,19 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 	// is told about, whatever else is wrong with the frame.
 	list, messages, err := decode(f)
 	if err != nil {
-		return false, w.readFailed(err)
+		return false, w.readFailed(fmt.Errorf("%w: %w", frame.ErrInvalid, err))
 	}
 
 	switch f.Type {
 	case frame.TypeHAProxyHello:
 		if w.ready {
-			w.disconnect(statusCodeInvalidFrame, "unexpected HAProxyHello frame, handshake already completed")
+			w.disconnect(StatusInvalid, "unexpected HAProxyHello frame, handshake already completed")
 			return false, fmt.Errorf("worker already ready, but got HAProxyHello frame")
 		}
 
 		agreed, disconnectErr := negotiate(list, f.Len, w.allowedFrameSize)
 		if disconnectErr != nil {
-			w.disconnect(disconnectErr.code, disconnectErr.message)
+			w.disconnect(disconnectErr.Status, disconnectErr.Message)
 			return false, fmt.Errorf("handshake failed: %w", disconnectErr)
 		}
 
@@ -613,11 +631,11 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 
 	case frame.TypeHAProxyDisconnect:
 		if !w.ready {
-			w.disconnect(statusCodeInvalidFrame, "unexpected HAProxyDisconnect frame before the handshake")
+			w.disconnect(StatusInvalid, "unexpected HAProxyDisconnect frame before the handshake")
 			return false, fmt.Errorf("worker not ready, but got HAProxyDisconnect frame")
 		}
 
-		err := w.sendAgentDisconnect(statusCodeNormal, "connection closed by server")
+		err := w.sendAgentDisconnect(StatusNormal, "connection closed by server")
 
 		// Only now, so that a slow logger doesn't keep the peer waiting.
 		w.logDisconnect(list)
@@ -630,7 +648,7 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 
 	case frame.TypeNotify:
 		if !w.ready {
-			w.disconnect(statusCodeInvalidFrame, "unexpected Notify frame before the handshake")
+			w.disconnect(StatusInvalid, "unexpected Notify frame before the handshake")
 
 			return false, fmt.Errorf("worker not ready, but got Notify frame")
 		}
@@ -655,7 +673,7 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 	// nothing produced. Section 3.2.2's "unknown frames may be silently
 	// skipped" is a MAY, and the reader is where it would belong.
 	default:
-		w.disconnect(statusCodeInvalidFrame, "unexpected frame type")
+		w.disconnect(StatusInvalid, "unexpected frame type")
 
 		return false, fmt.Errorf("unexpected frame type: %v", f.Type)
 	}

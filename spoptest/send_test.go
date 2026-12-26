@@ -104,5 +104,5 @@ func TestClientSendReportsAnAgentDisconnect(t *testing.T) {
 	actual, err := c.Send(542, 3, nil)
 
 	assert.Nil(t, actual)
-	assert.Equal(t, &DisconnectError{99, "no such user"}, err)
+	assert.Equal(t, &spop.DisconnectError{Status: spop.StatusUnknown, Message: "no such user"}, err)
 }
