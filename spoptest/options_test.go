@@ -42,7 +42,7 @@ func TestOptions(t *testing.T) {
 			go func() {
 				defer close(done)
 
-				assert.Error(t, c.Hello())
+				assert.Error(t, c.Hello(t.Context()))
 			}()
 
 			f := frame.NewFrame()

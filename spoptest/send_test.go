@@ -51,18 +51,18 @@ func TestClientSend(t *testing.T) {
 			})
 
 			c := NewClient(conn)
-			require.NoError(t, c.Hello())
+			require.NoError(t, c.Hello(t.Context()))
 
 			var messages spop.Messages
 
 			messages.Add("auth").Args.Add("cookie", "session=1")
 
-			actual, err := c.Send(542, 3, messages)
+			actual, err := c.Send(t.Context(), 542, 3, messages)
 
 			assert.Equal(t, tc.expected, actual)
 
 			require.NoError(t, err)
-			require.NoError(t, c.Disconnect())
+			require.NoError(t, c.Disconnect(t.Context()))
 		})
 	}
 }
@@ -77,13 +77,13 @@ func TestClientSendTakesNilForNoMessages(t *testing.T) {
 	})
 
 	c := NewClient(conn)
-	require.NoError(t, c.Hello())
+	require.NoError(t, c.Hello(t.Context()))
 
-	actual, err := c.Send(1, 1, nil)
+	actual, err := c.Send(t.Context(), 1, 1, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, []spop.Action{spop.NewSetVar(spop.ScopeTransaction, "seen", true)}, actual)
-	require.NoError(t, c.Disconnect())
+	require.NoError(t, c.Disconnect(t.Context()))
 }
 
 func TestClientSendReportsAnAgentDisconnect(t *testing.T) {
@@ -101,7 +101,7 @@ func TestClientSendReportsAnAgentDisconnect(t *testing.T) {
 		assert.NoError(t, err)
 	}()
 
-	actual, err := c.Send(542, 3, nil)
+	actual, err := c.Send(t.Context(), 542, 3, nil)
 
 	assert.Nil(t, actual)
 	assert.Equal(t, &spop.DisconnectError{Status: spop.StatusUnknown, Message: "no such user"}, err)

@@ -17,6 +17,14 @@ var ErrVersion = errors.New("spoptest: the version of the agent can't be used")
 // ErrMaxFrameSize reports an AGENT-HELLO without a max-frame-size that can be used.
 var ErrMaxFrameSize = errors.New("spoptest: the max-frame-size of the agent can't be used")
 
+// ErrUnexpectedFrame reports a frame of the agent that nothing waited for: an ACK
+// without a NOTIFY, or another frame where the AGENT-HELLO is due.
+var ErrUnexpectedFrame = errors.New("spoptest: unexpected frame")
+
+// ErrInFlight reports a NOTIFY with the stream and the frame of one that is not
+// answered yet.
+var ErrInFlight = errors.New("spoptest: a NOTIFY of that stream and frame is not answered yet")
+
 // newDisconnectError returns what an AGENT-DISCONNECT frame says, which came instead
 // of an answer.
 func newDisconnectError(list *spop.KV) *spop.DisconnectError {
