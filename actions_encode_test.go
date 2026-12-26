@@ -67,9 +67,7 @@ func TestActionMarshalWireBytes(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actual, err := tc.have.AppendBinary(make([]byte, 0))
-			require.NoError(t, err)
-			assert.Equal(t, tc.expected, actual)
+			assert.Equal(t, tc.expected, encodeActions(tc.have))
 		})
 	}
 }
@@ -78,11 +76,7 @@ func TestActionMarshalConsecutiveUnsetVarsStayAligned(t *testing.T) {
 	first := NewUnsetVar(ScopeSession, "a")
 	second := NewUnsetVar(ScopeRequest, "b")
 
-	buf, err := first.AppendBinary(make([]byte, 0))
-	require.NoError(t, err)
-
-	buf, err = second.AppendBinary(buf)
-	require.NoError(t, err)
+	buf := encodeActions(first, second)
 
 	const entryLen = 5
 

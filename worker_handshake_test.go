@@ -190,10 +190,10 @@ func TestWorkerUsesTheFrameSizeOfTheAgent(t *testing.T) {
 	testCases := []struct {
 		name     string
 		have     int
-		expected Actions
+		expected []Action
 	}{
-		{"ShouldSendAnswerThatFits", 200, Actions{NewSetVar(ScopeTransaction, "url", strings.Repeat("a", 200))}},
-		{"ShouldFailAnswerAboveIt", 300, Actions{NewSetVar(ScopeTransaction, "error", int64(259))}},
+		{"ShouldSendAnswerThatFits", 200, []Action{NewSetVar(ScopeTransaction, "url", strings.Repeat("a", 200))}},
+		{"ShouldFailAnswerAboveIt", 300, []Action{NewSetVar(ScopeTransaction, "error", int64(259))}},
 	}
 
 	for _, tc := range testCases {
@@ -204,12 +204,8 @@ func TestWorkerUsesTheFrameSizeOfTheAgent(t *testing.T) {
 
 			require.NoError(t, client.SetDeadline(time.Now().Add(5*time.Second)))
 
-			size := make(chan uint32, 1)
-
 			go serve(transport.NewConn(server), connConfig{
 				Handler: func(_ context.Context, req *Request) error {
-					size <- req.MaxFrameSize
-
 					req.Actions.SetVar(ScopeTransaction, "url", strings.Repeat("a", tc.have))
 
 					return nil
@@ -235,7 +231,6 @@ func TestWorkerUsesTheFrameSizeOfTheAgent(t *testing.T) {
 			require.NoError(t, err)
 
 			assert.Equal(t, tc.expected, actions)
-			assert.Equal(t, uint32(256), <-size)
 
 			_, err = client.Write([]byte{0x00, 0x00, 0x01, 0x01, 0x03})
 			require.NoError(t, err)

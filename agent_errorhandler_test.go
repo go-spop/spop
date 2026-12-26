@@ -24,12 +24,12 @@ func TestAgentFailedRequest(t *testing.T) {
 	testCases := []struct {
 		name     string
 		have     []Option
-		expected Actions
+		expected []Action
 	}{
-		{"ShouldSetErrorByDefault", nil, Actions{NewSetVar(ScopeTransaction, "error", int64(355))}},
-		{"ShouldSetErrorWithoutName", []Option{WithErrorVariable("")}, Actions{NewSetVar(ScopeTransaction, "error", int64(355))}},
-		{"ShouldSetOtherVariable", []Option{WithErrorVariable("failed")}, Actions{NewSetVar(ScopeTransaction, "failed", int64(355))}},
-		{"ShouldAddHandler", []Option{WithErrorHandler(setStatus)}, Actions{NewSetVar(ScopeTransaction, "error", int64(355)), NewSetVar(ScopeTransaction, "status", int64(500))}},
+		{"ShouldSetErrorByDefault", nil, []Action{NewSetVar(ScopeTransaction, "error", int64(355))}},
+		{"ShouldSetErrorWithoutName", []Option{WithErrorVariable("")}, []Action{NewSetVar(ScopeTransaction, "error", int64(355))}},
+		{"ShouldSetOtherVariable", []Option{WithErrorVariable("failed")}, []Action{NewSetVar(ScopeTransaction, "failed", int64(355))}},
+		{"ShouldAddHandler", []Option{WithErrorHandler(setStatus)}, []Action{NewSetVar(ScopeTransaction, "error", int64(355)), NewSetVar(ScopeTransaction, "status", int64(500))}},
 	}
 
 	for _, tc := range testCases {
