@@ -38,7 +38,7 @@ This library needs **go 1.27** or newer, as the `go.mod` says.
 
 ## Usage
 
-The agent calls a function for each question of HAProxy, which sets variables:
+The agent calls a function for each question of HAProxy, which sets variables. It only has to say what is allowed:
 
 ```go
 listener, err := net.Listen("tcp", "127.0.0.1:9000")
@@ -47,7 +47,7 @@ if err != nil {
 }
 
 a := agent.New(func(ctx context.Context, req *request.Request) error {
-	m, err := req.Messages.GetByName("get-ip-reputation")
+	m, err := req.Messages.GetByName("check-request")
 	if err != nil {
 		return err
 	}
@@ -57,12 +57,19 @@ a := agent.New(func(ctx context.Context, req *request.Request) error {
 		return err
 	}
 
-	req.Actions.SetVar(action.ScopeSession, "ip_score", score(ip))
+	req.Actions.SetVar(action.ScopeTransaction, "allow", allowed(ip))
 
 	return nil
 }, logger.NewDefaultLog())
 
 return a.Serve(listener)
+```
+
+HAProxy denies everything else, also if the agent is down or too slow. With a message that has `args ip=src`:
+
+```haproxy
+http-request send-spoe-group auth check-request
+http-request deny deny_status 403 unless { var(txn.auth.allow) -m bool }
 ```
 
 An error only affects the request it is for. The agent logs it, and sets the variable `error` instead of those of the

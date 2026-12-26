@@ -28,7 +28,15 @@ applies to 2.8.34, 3.0.33, 3.2.29, 3.3.20, 3.4.10 and 3.5.1.
   before all `http-request` rules, so the agent sees `Host` and `X-Forwarded-For` as the client wrote them, also if a rule changes or
   rejects them afterwards. The [examples](https://pkg.go.dev/github.com/go-spop/spop/agent#pkg-examples) have rules for these.
 - **Remove headers that the backend trusts** before you set those of the agent, or a client can send its own `Remote-User`.
-- **Do the same for the response** if the agent has to see it: an error at that point lets the response through as it is.
+- **Deny the response by default too** if the agent has to see it. An error at that point lets it through as it is:
+
+  ```haproxy
+  http-response deny deny_status 502 unless { var(txn.auth.checked) -m bool }
+  ```
+
+  The handler has to set `checked` to true for the transaction once it has seen the response, or every response is denied.
+- **Don't rely on `option set-on-error` alone.** A rule that denies when there is an error lets an answer without `allow` through. Use it
+  to give errors another status, before the rule that denies the rest.
 - **Use `ScopeTransaction`** for the result. A variable in `ScopeSession` is there for later requests on the same connection too, which
   can be those of someone else if there is a proxy in front.
 
@@ -84,6 +92,7 @@ Without this, the agent would have to disconnect, and all other requests that wa
 the configuration:
 
 ```haproxy
+http-request deny deny_status 401 unless { var(txn.auth.allow) -m bool }
 http-request del-headers-bin var(txn.auth.request_remove)
 http-request set-headers-bin var(txn.auth.request_headers)
 ```
@@ -108,6 +117,7 @@ remove, err := headers.NamesBytes("X-Secret")
 Each header needs a variable and a rule. The agent can still read all of them with `req.hdrs_bin` and `res.hdrs_bin`.
 
 ```haproxy
+http-request deny deny_status 401 unless { var(txn.auth.allow) -m bool }
 http-request set-header Remote-User %[var(txn.auth.user)]
 ```
 

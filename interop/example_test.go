@@ -52,7 +52,7 @@ func TestExampleAuth(t *testing.T) {
 			return err == nil && conn.Close() == nil
 		}, 10*time.Second, 20*time.Millisecond)
 
-		h := startExample(t, version, address)
+		h := startExample(t, version, address, nil)
 
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
@@ -102,10 +102,26 @@ func TestExampleAuth(t *testing.T) {
 
 		require.NoError(t, example.Process.Kill())
 		assert.Equal(t, http.StatusServiceUnavailable, h.get(t, "/", testCases[0].have).StatusCode)
+
+		h = startExample(t, version, address, withoutErrors)
+		assert.Equal(t, http.StatusUnauthorized, h.get(t, "/", testCases[0].have).StatusCode)
+
+		_, hits := h.backend.request()
+		assert.Zero(t, hits)
 	})
 }
 
-func startExample(t *testing.T, version, agent string) *haproxy {
+func withoutErrors(t *testing.T, engine string) string {
+	t.Helper()
+
+	const option = "option set-on-error error\n"
+
+	require.Contains(t, engine, option)
+
+	return strings.Replace(engine, option, "", 1)
+}
+
+func startExample(t *testing.T, version, agent string, change func(*testing.T, string) string) *haproxy {
 	t.Helper()
 
 	name := "haproxy.cfg"
@@ -118,6 +134,10 @@ func startExample(t *testing.T, version, agent string) *haproxy {
 
 	engine, err := os.ReadFile(filepath.Join("..", "examples", "auth", "spoe.cfg"))
 	require.NoError(t, err)
+
+	if change != nil {
+		engine = []byte(change(t, string(engine)))
+	}
 
 	b := newBackend(t)
 	port := freePort(t)
