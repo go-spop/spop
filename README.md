@@ -8,7 +8,7 @@ SPDX-License-Identifier: MIT
 
 <p>
   <a href="https://pkg.go.dev/github.com/go-spop/spop"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/go-reference-blue.svg?logo=go&logoColor=%2300add8&mode=dark&size=sm&variant=outline"><img alt="Go Reference" src="https://shieldcn.dev/badge/go-reference-blue.svg?logo=go&logoColor=%2300add8&mode=light&size=sm&variant=outline"></picture></a>
-  <a href="#compatibility"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/haproxy-3.2%20and%20newer-blue.svg?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBkPSJNMTIgMEMxNC41IDEuOCAxOCAyLjIgMjIgMS40QzIzLjUgOCAyMyAxMyAyMSAxNi41QzE5IDIwIDE2IDIyLjMgMTIgMjRDOCAyMi4zIDUgMjAgMyAxNi41QzEgMTMgLjUgOCAyIDEuNEM2IDIuMiA5LjUgMS44IDEyIDBaTTYgMTFMNC4yIDEzTDEwLjIgMTguNUwyMCA4LjVMMTggNi41TDEwLjEgMTQuNVoiLz48L3N2Zz4%3D&logoColor=%237a4fd6&mode=dark&size=sm&variant=outline"><img alt="HAProxy" src="https://shieldcn.dev/badge/haproxy-3.2%20and%20newer-blue.svg?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBkPSJNMTIgMEMxNC41IDEuOCAxOCAyLjIgMjIgMS40QzIzLjUgOCAyMyAxMyAyMSAxNi41QzE5IDIwIDE2IDIyLjMgMTIgMjRDOCAyMi4zIDUgMjAgMyAxNi41QzEgMTMgLjUgOCAyIDEuNEM2IDIuMiA5LjUgMS44IDEyIDBaTTYgMTFMNC4yIDEzTDEwLjIgMTguNUwyMCA4LjVMMTggNi41TDEwLjEgMTQuNVoiLz48L3N2Zz4%3D&logoColor=%237a4fd6&mode=light&size=sm&variant=outline"></picture></a>
+  <a href="docs/interop/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/haproxy-2.8%20to%203.5-blue.svg?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBkPSJNMTIgMEMxNC41IDEuOCAxOCAyLjIgMjIgMS40QzIzLjUgOCAyMyAxMyAyMSAxNi41QzE5IDIwIDE2IDIyLjMgMTIgMjRDOCAyMi4zIDUgMjAgMyAxNi41QzEgMTMgLjUgOCAyIDEuNEM2IDIuMiA5LjUgMS44IDEyIDBaTTYgMTFMNC4yIDEzTDEwLjIgMTguNUwyMCA4LjVMMTggNi41TDEwLjEgMTQuNVoiLz48L3N2Zz4%3D&logoColor=%237a4fd6&mode=dark&size=sm&variant=outline"><img alt="HAProxy" src="https://shieldcn.dev/badge/haproxy-2.8%20to%203.5-blue.svg?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBkPSJNMTIgMEMxNC41IDEuOCAxOCAyLjIgMjIgMS40QzIzLjUgOCAyMyAxMyAyMSAxNi41QzE5IDIwIDE2IDIyLjMgMTIgMjRDOCAyMi4zIDUgMjAgMyAxNi41QzEgMTMgLjUgOCAyIDEuNEM2IDIuMiA5LjUgMS44IDEyIDBaTTYgMTFMNC4yIDEzTDEwLjIgMTguNUwyMCA4LjVMMTggNi41TDEwLjEgMTQuNVoiLz48L3N2Zz4%3D&logoColor=%237a4fd6&mode=light&size=sm&variant=outline"></picture></a>
   <a href="https://github.com/go-spop/spop/actions/workflows/go.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Factions%2Fworkflow%2Fstatus%2Fgo-spop%2Fspop%2Fgo.yml.json%3Fbranch%3Dmaster&query=%24.message&label=build&logo=githubactions&logoColor=%232088ff&mode=dark&size=sm&variant=outline"><img alt="Build" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Factions%2Fworkflow%2Fstatus%2Fgo-spop%2Fspop%2Fgo.yml.json%3Fbranch%3Dmaster&query=%24.message&label=build&logo=githubactions&logoColor=%232088ff&mode=light&size=sm&variant=outline"></picture></a>
   <a href="https://github.com/go-spop/spop/tags"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Fv%2Ftag%2Fgo-spop%2Fspop.json%3Fsort%3Dsemver&query=%24.message&label=tag&logo=github&logoColor=%23ffffff&mode=dark&size=sm&variant=outline"><img alt="GitHub Tag" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Fv%2Ftag%2Fgo-spop%2Fspop.json%3Fsort%3Dsemver&query=%24.message&label=tag&logo=github&logoColor=%23181717&mode=light&size=sm&variant=outline"></picture></a>
   <a href="https://github.com/go-spop/spop/blob/master/go.mod"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Fgo-mod%2Fgo-version%2Fgo-spop%2Fspop.json&query=%24.message&label=go&logo=go&logoColor=%2300add8&mode=dark&size=sm&variant=outline"><img alt="Go Version" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Fgo-mod%2Fgo-version%2Fgo-spop%2Fspop.json&query=%24.message&label=go&logo=go&logoColor=%2300add8&mode=light&size=sm&variant=outline"></picture></a>
@@ -24,6 +24,9 @@ This library is for agents that HAProxy asks about its traffic. HAProxy sends wh
 connection, and the agent answers with variables that the rules of HAProxy can use: to allow or deny, to redirect, or to
 change headers. The protocol is SPOP, the Stream Processing Offload Protocol, and is part of the
 [SPOE specification](https://www.haproxy.org/download/3.4/doc/SPOE.txt).
+
+It is made with authentication in mind, and tested as an authentication service with
+[six versions of HAProxy](docs/interop/README.md).
 
 ```shell
 go get github.com/go-spop/spop
@@ -60,6 +63,22 @@ return a.Serve(listener)
 `Shutdown` stops it without losing the questions that wait for an answer. See the
 [package documentation](https://pkg.go.dev/github.com/go-spop/spop/agent) for that, and for the limits and timeouts.
 
+## Authentication
+
+[examples/auth](examples/auth) is a complete service with its configuration for HAProxy, and the
+[instructions](docs/interop/README.md#try-it-by-hand) to try it. The package `headers` reads and writes the lists of
+headers that HAProxy sends as an argument, and that its rules take from a variable:
+
+| Direction                             | In HAProxy                            | Needs HAProxy |
+| ------------------------------------- | ------------------------------------- | ------------- |
+| Headers that the client sent          | `headers=req.hdrs_bin`                | 2.8           |
+| Headers of the response to the client | `http-after-response add-headers-bin` | 3.4           |
+| Headers of the request to the backend | `http-request set-headers-bin`        | 3.4           |
+
+> [!WARNING]
+> HAProxy lets requests through when an agent is down, slow, or fails, unless its configuration denies what the agent
+> hasn't allowed. [Read this first](docs/interop/haproxy.md#before-you-start).
+
 ## Feature Support
 
 Legend: ✅ supported, ❌ not supported.
@@ -77,10 +96,10 @@ Legend: ✅ supported, ❌ not supported.
 | Headers of the client and the backend                                                                 |   ✅   | Package `headers`. To set those that HAProxy has no rule for needs HAProxy 3.4   |
 | Fragmentation and `async`                                                                             |   ❌   | HAProxy 3.1 removed both                                                         |
 
-## Compatibility
+## Interoperability
 
-HAProxy 3.2 and newer are supported. Older versions speak the same version of the protocol, but 3.0 and 2.x can split what
-is larger than `max-frame-size` into fragments, which this library doesn't put together again.
+[docs/interop](docs/interop/README.md) has the results for each version of HAProxy, from 2.8 to 3.5, what to know about
+them, and how other SPOP libraries compare. It also says how to run the tests.
 
 ## Thanks
 
