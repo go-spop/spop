@@ -8,6 +8,7 @@ package spop
 import (
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"slices"
 
 	"github.com/go-spop/spop/internal/frame"
@@ -66,21 +67,28 @@ func (w *worker) processNotify(streamID, frameID uint64, messages Messages) {
 // others that wait for an answer on this connection, and HAProxy takes an ACK without
 // actions for a success. So the answer is then the variable for errors, with what the
 // error handler adds if that can be sent too.
+//
+// A handler that panics has failed like one that returns an error. The process goes
+// on, and so do the other requests of this connection.
 func (w *worker) answer(id notify, req *Request) error {
-	err := w.handler(w.ctx, req)
+	err := w.handle(req)
 	if err == nil {
 		if err = w.sendAck(id, req.Actions); !errors.Is(err, errUnsendable) {
 			return err
 		}
 	}
 
-	w.logger.ErrorContext(w.ctx, "request failed", "error", err, "stream", req.StreamID, "frame", req.FrameID)
+	w.logFailed("request failed", req, err)
 	req.Actions.Reset()
 
 	failed := Actions{NewSetVar(ScopeTransaction, w.errorVariable, errorCode(err))}
 
 	if w.errorHandler != nil {
-		w.errorHandler(w.ctx, req, err)
+		if err = w.handleError(req, err); err != nil {
+			w.logFailed("error handler failed", req, err)
+
+			return w.sendAck(id, failed)
+		}
 
 		// The variable goes first, so that the handler can give it another value, but
 		// not unset it.
@@ -92,10 +100,46 @@ func (w *worker) answer(id notify, req *Request) error {
 			return err
 		}
 
-		w.logger.ErrorContext(w.ctx, "the answer of the error handler was dropped", "error", err, "stream", req.StreamID, "frame", req.FrameID)
+		w.logFailed("the answer of the error handler was dropped", req, err)
 	}
 
 	return w.sendAck(id, failed)
+}
+
+// handle calls the handler, with a panic of it as its error.
+func (w *worker) handle(req *Request) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			err = &PanicError{Value: v, Stack: debug.Stack()}
+		}
+	}()
+
+	return w.handler(w.ctx, req)
+}
+
+// handleError calls the error handler for the request that failed with failure. The
+// error is a panic of it, which leaves the answer without what it added.
+func (w *worker) handleError(req *Request, failure error) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			err = &PanicError{Value: v, Stack: debug.Stack()}
+		}
+	}()
+
+	w.errorHandler(w.ctx, req, failure)
+
+	return nil
+}
+
+// logFailed logs err for the request, with the stack if it is a panic.
+func (w *worker) logFailed(msg string, req *Request, err error) {
+	attrs := []any{"error", err, "stream", req.StreamID, "frame", req.FrameID}
+
+	if panicked, ok := errors.AsType[*PanicError](err); ok {
+		attrs = append(attrs, "stack", string(panicked.Stack))
+	}
+
+	w.logger.ErrorContext(w.ctx, msg, attrs...)
 }
 
 // errorCode returns what HAProxy sets the variable of "option set-on-error" to if an

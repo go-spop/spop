@@ -126,6 +126,110 @@ func TestWorkerFailedRequest(t *testing.T) {
 	}
 }
 
+func TestWorkerRecoversFromAPanic(t *testing.T) {
+	errHandler := errors.New("no such user")
+	small := NewSetVar(ScopeTransaction, "status", int64(500))
+	failed := NewSetVar(ScopeTransaction, "error", int64(355))
+
+	testCases := []struct {
+		name     string
+		have     any
+		handler  bool
+		added    any
+		expected Actions
+		value    any
+		log      []string
+	}{
+		{"ShouldFailRequestOfPanic", "index out of range", false, nil, Actions{failed}, nil, []string{`level=ERROR msg="request failed" remote=pipe error="handler panicked: index out of range" stream=2 frame=5 stack="goroutine `}},
+		{"ShouldFailRequestOfPanicWithError", errHandler, false, nil, Actions{failed}, nil, []string{`level=ERROR msg="request failed" remote=pipe error="handler panicked: no such user" stream=2 frame=5 stack="goroutine `}},
+		{"ShouldGivePanicToErrorHandler", "index out of range", true, nil, Actions{failed, small}, "index out of range", []string{`level=ERROR msg="request failed" remote=pipe error="handler panicked: index out of range"`}},
+		{"ShouldGivePanicWithErrorToErrorHandler", errHandler, true, nil, Actions{failed, small}, errHandler, []string{`level=ERROR msg="request failed" remote=pipe error="handler panicked: no such user"`}},
+		{"ShouldDropAnswerOfErrorHandlerThatPanics", errHandler, true, "nil map", Actions{failed}, errHandler, []string{`level=ERROR msg="request failed" remote=pipe error="handler panicked: no such user"`, `level=ERROR msg="error handler failed" remote=pipe error="handler panicked: nil map" stream=2 frame=5 stack="goroutine `}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				conn, server := net.Pipe()
+				defer conn.Close()
+
+				var log logtest.Recorder
+
+				config := connConfig{Logger: log.Logger(), Handler: func(_ context.Context, req *Request) error {
+					if req.StreamID == 1 {
+						return nil
+					}
+
+					req.Actions = append(req.Actions, small)
+
+					panic(tc.have)
+				}}
+
+				var actual *PanicError
+
+				if tc.handler {
+					config.ErrorHandler = func(_ context.Context, req *Request, err error) {
+						actual, _ = errors.AsType[*PanicError](err)
+
+						req.Actions = append(req.Actions, small)
+
+						if tc.added != nil {
+							panic(tc.added)
+						}
+					}
+				}
+
+				go serve(transport.NewConn(server), config)
+
+				reader := bufio.NewReader(conn)
+
+				hello := haproxyHello(t)
+
+				_, err := hello.Encode(conn)
+				require.NoError(t, err)
+				readAgentFrame(t, reader)
+
+				writeNotify(t, conn, 2, 5)
+
+				ack := frame.NewFrame()
+
+				require.NoError(t, ack.Read(reader))
+				assert.Equal(t, frame.TypeAgentAck, ack.Type)
+				assert.Equal(t, uint64(2), ack.StreamID)
+				assert.Equal(t, uint64(5), ack.FrameID)
+
+				actions, err := actionsOf(ack)
+				require.NoError(t, err)
+				assert.Equal(t, tc.expected, actions)
+
+				writeNotify(t, conn, 1, 1)
+
+				next := readAck(t, reader)
+				assert.Equal(t, uint64(1), next.streamID)
+
+				if tc.handler {
+					require.NotNil(t, actual)
+					assert.Equal(t, tc.value, actual.Value)
+					assert.Contains(t, string(actual.Stack), "TestWorkerRecoversFromAPanic")
+
+					if expected, ok := tc.value.(error); ok {
+						assert.ErrorIs(t, actual, expected)
+					}
+				}
+
+				synctest.Wait()
+
+				lines := log.Lines()
+				require.Len(t, lines, len(tc.log))
+
+				for i, expected := range tc.log {
+					assert.Contains(t, lines[i], expected)
+				}
+			})
+		})
+	}
+}
+
 func TestWorkerDisconnectsWithoutErrorVariable(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		conn, server := net.Pipe()
