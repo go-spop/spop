@@ -34,7 +34,7 @@ func TestFrameReadLimit(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := NewFrame()
 
-			err := f.ReadLimit(bytes.NewReader(helloHeader(tc.have)), tc.limit, nil)
+			err := f.ReadLimit(bytes.NewReader(helloHeader(tc.have)), tc.limit, FromEither)
 			assert.Equal(t, tc.expected, errors.Is(err, ErrFrameTooBig), "actual error: %v", err)
 		})
 	}

@@ -4,11 +4,10 @@
 
 package frame
 
-// FLAGS bits from SPOE 2.0 section 3.2.
-const (
-	flagFin   uint32 = 0x01
-	flagAbort uint32 = 0x02
-)
+// flagFin is the first bit of the FLAGS of section 3.2, which the last frame of a
+// payload has. That is every frame here, as a payload is never in more than one. The
+// second one is ABORT, which "can be ignored for frames with an unfragmented payload".
+const flagFin uint32 = 0x01
 
 // MaxFrameSize bounds the frame length a peer may declare. SPOP negotiates the
 // working maximum during the HELLO handshake; this ceiling exists so that an
@@ -23,12 +22,28 @@ const minFrameLen = 5
 // declares does not itself count.
 const frameLengthPrefix = 4
 
-// FromHAProxy and FromAgent are the FRAME-TYPEs each side of section 3.2's
-// exchange sends. A reader given one of these refuses the other direction's
-// frames from the FRAME-TYPE byte alone, before a body is allocated: an agent
-// has no answer for an AGENT-ACK and a client has none for a NOTIFY, so neither
-// is worth the work of reading.
-var (
-	FromHAProxy = []Type{TypeHAProxyHello, TypeHAProxyDisconnect, TypeNotify}
-	FromAgent   = []Type{TypeAgentHello, TypeAgentDisconnect, TypeAgentAck}
+// MinFrameSize is the least that a side can have as its largest frame. Section 3.2:
+// "The maximum size supported by peers for a frame must be greater than or equal to
+// 256 bytes.".
+const MinFrameSize = 256
+
+// The names of the items in the KV-LIST of a HELLO frame (section 3.2.4 and 3.2.5).
+const (
+	KeyCapabilities      = "capabilities"
+	KeyEngineID          = "engine-id"
+	KeyHealthcheck       = "healthcheck"
+	KeyMaxFrameSize      = "max-frame-size"
+	KeySupportedVersions = "supported-versions"
+	KeyVersion           = "version"
 )
+
+// The names of the items in the KV-LIST of a DISCONNECT frame (section 3.2.8 and
+// 3.2.9).
+const (
+	KeyStatusCode = "status-code"
+	KeyMessage    = "message"
+)
+
+// CapabilityPipelining is the one capability of section 3.2.1 that an agent of this
+// module takes part in.
+const CapabilityPipelining = "pipelining"

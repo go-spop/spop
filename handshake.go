@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/go-spop/spop/internal/frame"
 )
 
 // negotiated is what the agent answers a HAPROXY-HELLO with, once the frame has
@@ -25,9 +27,9 @@ type negotiated struct {
 // input, not a value to convert.
 func checkHello(list *KV) error {
 	return errors.Join(
-		optional(list, helloKeyHealthcheck, KindBool),
-		optional(list, helloKeyMaxFrameSize, KindUint32),
-		optional(list, helloKeyEngineID, KindString),
+		optional(list, frame.KeyHealthcheck, KindBool),
+		optional(list, frame.KeyMaxFrameSize, KindUint32),
+		optional(list, frame.KeyEngineID, KindString),
 	)
 }
 
@@ -55,7 +57,7 @@ func optional(list *KV, key string, kind Kind) error {
 func negotiate(list *KV, frameLen, limit uint32) (negotiated, *DisconnectError) {
 	var out negotiated
 
-	versions, err := list.GetAs[string](helloKeySupportedVersions)
+	versions, err := list.GetAs[string](frame.KeySupportedVersions)
 	if err != nil {
 		return out, &DisconnectError{StatusNoVersion, "no usable supported-versions in the HAProxyHello"}
 	}
@@ -67,15 +69,15 @@ func negotiate(list *KV, frameLen, limit uint32) (negotiated, *DisconnectError) 
 		}
 	}
 
-	peerFrameSize, err := list.GetAs[uint32](helloKeyMaxFrameSize)
+	peerFrameSize, err := list.GetAs[uint32](frame.KeyMaxFrameSize)
 	if err != nil {
 		return out, &DisconnectError{StatusNoFrameSize, "no usable max-frame-size in the HAProxyHello"}
 	}
 
-	if peerFrameSize < minFrameSize {
+	if peerFrameSize < frame.MinFrameSize {
 		return out, &DisconnectError{
 			StatusBadFrameSize,
-			fmt.Sprintf("max-frame-size %d is below the %d byte minimum", peerFrameSize, minFrameSize),
+			fmt.Sprintf("max-frame-size %d is below the %d byte minimum", peerFrameSize, frame.MinFrameSize),
 		}
 	}
 
@@ -92,7 +94,7 @@ func negotiate(list *KV, frameLen, limit uint32) (negotiated, *DisconnectError) 
 	// one is refused. The list itself is not read: the agent's own capabilities
 	// are a fixed "pipelining", which section 3.2.1 makes symmetrical, so a peer
 	// that does not name it simply will not use it.
-	if _, err = list.GetAs[string](helloKeyCapabilities); err != nil {
+	if _, err = list.GetAs[string](frame.KeyCapabilities); err != nil {
 		return out, &DisconnectError{StatusNoCapabilities, "no usable capabilities in the HAProxyHello"}
 	}
 

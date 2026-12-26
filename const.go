@@ -59,20 +59,6 @@ var transientAcceptErrors = []error{
 	syscall.ENOMEM,
 }
 
-const (
-	// The one capability of section 3.2.1 this agent takes part in.
-	capabilityPipelining = "pipelining"
-)
-
-const (
-	helloKeyCapabilities      = "capabilities"
-	helloKeyEngineID          = "engine-id"
-	helloKeyHealthcheck       = "healthcheck"
-	helloKeyMaxFrameSize      = "max-frame-size"
-	helloKeySupportedVersions = "supported-versions"
-	helloKeyVersion           = "version"
-)
-
 // statusNames has what section 3.5 says of each Status.
 var statusNames = map[Status]string{
 	StatusNormal:         "normal",
@@ -108,11 +94,6 @@ const (
 	// The SPOP version this agent speaks, in section 3.2.5's "Major.Minor" form.
 	versionMajor = 2
 	versionMinor = 0
-
-	// minFrameSize is the floor section 3.2 puts on the maximum frame size a
-	// peer may support: "The maximum size supported by peers for a frame must
-	// be greater than or equal to 256 bytes.".
-	minFrameSize = 256
 )
 
 // version is the "Major.Minor" string announced in the AGENT-HELLO.

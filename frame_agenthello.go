@@ -31,13 +31,13 @@ func encode(frameType frame.Type, list *KV) ([]byte, error) {
 func (w *worker) sendAgentHello(agreed negotiated) error {
 	list := NewKV()
 
-	list.Add(helloKeyVersion, version)
-	list.Add(helloKeyMaxFrameSize, agreed.maxFrameSize)
+	list.Add(frame.KeyVersion, version)
+	list.Add(frame.KeyMaxFrameSize, agreed.maxFrameSize)
 	// Section 3.2.1's capabilities are negotiated, and an agent may announce
 	// fewer than the peer offers. This agent takes part in pipelining and
 	// nothing else: an ACK always returns on the connection its NOTIFY arrived
 	// on, and no payload is ever fragmented.
-	list.Add(helloKeyCapabilities, capabilityPipelining)
+	list.Add(frame.KeyCapabilities, frame.CapabilityPipelining)
 
 	buf, err := encode(frame.TypeAgentHello, list)
 	if err != nil {

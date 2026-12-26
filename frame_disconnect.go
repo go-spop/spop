@@ -20,8 +20,8 @@ import (
 func (w *worker) sendAgentDisconnect(status Status, message string) error {
 	list := NewKV()
 
-	list.Add("status-code", uint32(status))
-	list.Add("message", message)
+	list.Add(frame.KeyStatusCode, uint32(status))
+	list.Add(frame.KeyMessage, message)
 
 	buf, err := encode(frame.TypeAgentDisconnect, list)
 	if err != nil {
@@ -35,12 +35,12 @@ func (w *worker) sendAgentDisconnect(status Status, message string) error {
 // Section 3.2.8 has it say so in the frame, which is the only place where a frame
 // of this agent that HAProxy refused shows up.
 func (w *worker) logDisconnect(list *KV) {
-	code, _ := list.Get("status-code")
+	code, _ := list.Get(frame.KeyStatusCode)
 	if status, ok := code.Uint(); ok && status == uint64(StatusNormal) {
 		return
 	}
 
-	message, _ := list.Get("message")
+	message, _ := list.Get(frame.KeyMessage)
 
 	w.logger.Warn("HAProxy closed the connection", "status", code.Any(), "message", message.Any())
 }
