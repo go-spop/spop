@@ -60,7 +60,7 @@ a := agent.New(func(ctx context.Context, req *request.Request) error {
 	req.Actions.SetVar(action.ScopeTransaction, "allow", allowed(ip))
 
 	return nil
-}, logger.NewDefaultLog())
+})
 
 return a.Serve(listener)
 ```

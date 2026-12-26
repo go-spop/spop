@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/binary"
 	"io"
+	"log/slog"
 	"net"
 	"testing"
 	"time"
@@ -17,7 +18,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/payload/kv"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
@@ -163,7 +163,7 @@ func startWorkerWith(t *testing.T, handler func(context.Context, *request.Reques
 
 	go Handle(transport.NewConn(server), Config{
 		Handler: handler,
-		Logger:  logger.NewNop(),
+		Logger:  slog.New(slog.DiscardHandler),
 	})
 
 	require.NoError(t, client.SetDeadline(time.Now().Add(5*time.Second)))

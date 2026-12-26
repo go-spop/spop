@@ -13,7 +13,6 @@ import (
 	"github.com/go-spop/spop/agent"
 	"github.com/go-spop/spop/client"
 	"github.com/go-spop/spop/headers"
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/message"
 	"github.com/go-spop/spop/request"
 )
@@ -116,7 +115,7 @@ func Example_clientRequestHeaders() {
 		return
 	}
 
-	a := agent.New(readClientHeaders, logger.NewDefaultLog())
+	a := agent.New(readClientHeaders)
 
 	go func() { _ = a.Serve(listener) }()
 

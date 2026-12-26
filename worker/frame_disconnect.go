@@ -7,7 +7,6 @@ package worker
 
 import (
 	"bytes"
-	"fmt"
 
 	"github.com/go-spop/spop/frame"
 )
@@ -59,6 +58,5 @@ func (w *worker) logDisconnect(f *frame.Frame) {
 
 	message, _ := f.KV.Get("message")
 
-	// Both are what the peer sent, and could have a line break to add a line to the log.
-	w.logger.Errorf("HAProxy closed the connection: %q", fmt.Sprintf("status code %v: %v", code, message))
+	w.logger.Warn("HAProxy closed the connection", "status", code, "message", message)
 }

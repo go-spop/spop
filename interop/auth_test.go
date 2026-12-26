@@ -80,7 +80,7 @@ func TestAuth(t *testing.T) {
 			})
 		}
 
-		assert.Empty(t, s.log.all())
+		assert.Empty(t, s.log.Lines())
 	})
 }
 

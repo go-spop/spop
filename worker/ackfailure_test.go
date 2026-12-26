@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"testing"
 	"testing/synctest"
@@ -18,7 +19,6 @@ import (
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 )
@@ -38,7 +38,7 @@ func TestWorkerClosesWhenAnAckWriteFails(t *testing.T) {
 
 				return nil
 			},
-			Logger: logger.NewNop(),
+			Logger: slog.New(slog.DiscardHandler),
 		})
 
 		require.NoError(t, client.SetDeadline(time.Now().Add(5*time.Second)))

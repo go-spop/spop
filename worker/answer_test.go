@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ import (
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
-	"github.com/go-spop/spop/logger"
+	"github.com/go-spop/spop/internal/logtest"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 )
@@ -41,18 +42,18 @@ func TestWorkerFailedRequest(t *testing.T) {
 		expected action.Actions
 		log      []string
 	}{
-		{"ShouldSetErrorVariable", small, errHandler, nil, action.Actions{failed}, []string{`request failed: "no such user"`}},
-		{"ShouldEscapeErrorInLog", small, errors.New("a\nb"), nil, action.Actions{failed}, []string{`request failed: "a\nb"`}},
-		{"ShouldSetErrorVariableWhenTooBig", tooBig, nil, nil, action.Actions{failedTooBig}, []string{`request failed: "the answer can't be sent: frame is too big`}},
-		{"ShouldSetErrorVariableWhenUnsupported", unsupported, nil, nil, action.Actions{failed}, []string{`request failed: "the answer can't be sent: type not supported`}},
-		{"ShouldAddErrorHandler", small, errHandler, []action.Action{small}, action.Actions{failed, small}, []string{`request failed: "no such user"`}},
-		{"ShouldAddErrorHandlerWhenTooBig", tooBig, nil, []action.Action{small}, action.Actions{failedTooBig, small}, []string{`request failed: "the answer can't be sent: frame is too big`}},
-		{"ShouldLetErrorHandlerChangeValue", small, errHandler, []action.Action{other}, action.Actions{failed, other}, []string{`request failed: "no such user"`}},
-		{"ShouldKeepErrorVariableWhenErrorHandlerUnsets", small, errHandler, []action.Action{action.NewUnsetVar(action.ScopeTransaction, "error"), small}, action.Actions{failed, small}, []string{`request failed: "no such user"`}},
-		{"ShouldKeepErrorVariableWhenErrorHandlerSetsNil", small, errHandler, []action.Action{small, action.NewSetVar(action.ScopeTransaction, "error", nil)}, action.Actions{failed, small}, []string{`request failed: "no such user"`}},
-		{"ShouldLetErrorHandlerUnsetOthers", small, errHandler, []action.Action{action.NewUnsetVar(action.ScopeSession, "error"), action.NewUnsetVar(action.ScopeTransaction, "status")}, action.Actions{failed, action.NewUnsetVar(action.ScopeSession, "error"), action.NewUnsetVar(action.ScopeTransaction, "status")}, []string{`request failed: "no such user"`}},
-		{"ShouldKeepErrorVariableWhenErrorHandlerIsTooBig", small, errHandler, []action.Action{tooBig}, action.Actions{failed}, []string{`request failed: "no such user"`, `the answer of the error handler was dropped: "the answer can't be sent: frame is too big`}},
-		{"ShouldKeepErrorVariableWhenErrorHandlerIsUnsupported", small, errHandler, []action.Action{unsupported}, action.Actions{failed}, []string{`request failed: "no such user"`, `the answer of the error handler was dropped: "the answer can't be sent: type not supported`}},
+		{"ShouldSetErrorVariable", small, errHandler, nil, action.Actions{failed}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`}},
+		{"ShouldEscapeErrorInLog", small, errors.New("a\nb"), nil, action.Actions{failed}, []string{`level=ERROR msg="request failed" remote=pipe error="a\nb"`}},
+		{"ShouldSetErrorVariableWhenTooBig", tooBig, nil, nil, action.Actions{failedTooBig}, []string{`level=ERROR msg="request failed" remote=pipe error="the answer can't be sent: frame is too big`}},
+		{"ShouldSetErrorVariableWhenUnsupported", unsupported, nil, nil, action.Actions{failed}, []string{`level=ERROR msg="request failed" remote=pipe error="the answer can't be sent: type not supported`}},
+		{"ShouldAddErrorHandler", small, errHandler, []action.Action{small}, action.Actions{failed, small}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`}},
+		{"ShouldAddErrorHandlerWhenTooBig", tooBig, nil, []action.Action{small}, action.Actions{failedTooBig, small}, []string{`level=ERROR msg="request failed" remote=pipe error="the answer can't be sent: frame is too big`}},
+		{"ShouldLetErrorHandlerChangeValue", small, errHandler, []action.Action{other}, action.Actions{failed, other}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`}},
+		{"ShouldKeepErrorVariableWhenErrorHandlerUnsets", small, errHandler, []action.Action{action.NewUnsetVar(action.ScopeTransaction, "error"), small}, action.Actions{failed, small}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`}},
+		{"ShouldKeepErrorVariableWhenErrorHandlerSetsNil", small, errHandler, []action.Action{small, action.NewSetVar(action.ScopeTransaction, "error", nil)}, action.Actions{failed, small}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`}},
+		{"ShouldLetErrorHandlerUnsetOthers", small, errHandler, []action.Action{action.NewUnsetVar(action.ScopeSession, "error"), action.NewUnsetVar(action.ScopeTransaction, "status")}, action.Actions{failed, action.NewUnsetVar(action.ScopeSession, "error"), action.NewUnsetVar(action.ScopeTransaction, "status")}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`}},
+		{"ShouldKeepErrorVariableWhenErrorHandlerIsTooBig", small, errHandler, []action.Action{tooBig}, action.Actions{failed}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`, `level=ERROR msg="the answer of the error handler was dropped" remote=pipe error="the answer can't be sent: frame is too big`}},
+		{"ShouldKeepErrorVariableWhenErrorHandlerIsUnsupported", small, errHandler, []action.Action{unsupported}, action.Actions{failed}, []string{`level=ERROR msg="request failed" remote=pipe error="no such user"`, `level=ERROR msg="the answer of the error handler was dropped" remote=pipe error="the answer can't be sent: type not supported`}},
 	}
 
 	for _, tc := range testCases {
@@ -61,10 +62,10 @@ func TestWorkerFailedRequest(t *testing.T) {
 				conn, server := net.Pipe()
 				defer conn.Close()
 
-				var log recordingLogger
+				var log logtest.Recorder
 
 				waiting := make(chan struct{})
-				config := Config{Logger: &log, Handler: func(_ context.Context, req *request.Request) error {
+				config := Config{Logger: log.Logger(), Handler: func(_ context.Context, req *request.Request) error {
 					if req.StreamID == 1 {
 						<-waiting
 
@@ -115,10 +116,11 @@ func TestWorkerFailedRequest(t *testing.T) {
 
 				synctest.Wait()
 
-				require.Len(t, log.lines, len(tc.log))
+				lines := log.Lines()
+				require.Len(t, lines, len(tc.log))
 
 				for i, expected := range tc.log {
-					assert.Contains(t, log.lines[i], expected)
+					assert.Contains(t, lines[i], expected)
 				}
 			})
 		})
@@ -133,7 +135,7 @@ func TestWorkerDisconnectsWithoutErrorVariable(t *testing.T) {
 		go Handle(transport.NewConn(server), Config{
 			Handler:       func(context.Context, *request.Request) error { return errors.New("no such user") },
 			ErrorVariable: strings.Repeat("a", 16384),
-			Logger:        logger.NewNop(),
+			Logger:        slog.New(slog.DiscardHandler),
 		})
 
 		reader := bufio.NewReader(conn)

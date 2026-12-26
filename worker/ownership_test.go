@@ -7,13 +7,13 @@ package worker
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 
 	"github.com/go-spop/spop/frame"
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 )
@@ -113,7 +113,7 @@ func newTestWorker(t *testing.T) *worker {
 	return &worker{
 		conn:    transport.NewConn(server),
 		handler: func(context.Context, *request.Request) error { return nil },
-		logger:  logger.NewNop(),
+		logger:  slog.New(slog.DiscardHandler),
 		ctx:     ctx,
 		cancel:  cancel,
 	}

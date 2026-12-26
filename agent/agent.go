@@ -8,11 +8,11 @@ package agent
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"sync"
 	"time"
 
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 	"github.com/go-spop/spop/worker"
@@ -116,14 +116,26 @@ func WithErrorHandler(handler request.ErrorHandler) Option {
 	return func(a *Agent) { a.errorHandler = handler }
 }
 
+// WithLogger sets what the agent logs to. That is [slog.Default] without it, and
+// with nil.
+//
+// A request that failed is an error, and so is a listener that can't accept for now.
+// A connection that ended in another way than HAProxy or Shutdown closing it is a
+// warning, with the address of HAProxy as "remote" and its "engine-id" as "engine".
+//
+// What HAProxy and a handler put in a record is not escaped by the agent. The handlers
+// of [slog] do that, and one of another package has to as well.
+func WithLogger(logger *slog.Logger) Option {
+	return func(a *Agent) { a.logger = logger }
+}
+
 // New returns an Agent that calls handler for every NOTIFY frame. The frame is
 // acknowledged when it returns, with the actions of the request.
-func New(handler request.Handler, logger logger.Logger, opts ...Option) *Agent {
+func New(handler request.Handler, opts ...Option) *Agent {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	agent := &Agent{
 		handler: handler,
-		logger:  logger,
 		timeouts: worker.Timeouts{
 			Handshake: DefaultHandshakeTimeout,
 			Write:     DefaultWriteTimeout,
@@ -154,7 +166,7 @@ type Agent struct {
 	handler       request.Handler
 	errorVariable string
 	errorHandler  request.ErrorHandler
-	logger        logger.Logger
+	logger        *slog.Logger
 	timeouts      worker.Timeouts
 
 	maxInFlight    int
@@ -180,6 +192,15 @@ type Agent struct {
 	listeners []net.Listener
 	conns     map[*transport.Conn]struct{}
 	wg        sync.WaitGroup
+}
+
+// log returns the logger, which is the default one of the moment if none was set.
+func (agent *Agent) log() *slog.Logger {
+	if agent.logger == nil {
+		return slog.Default()
+	}
+
+	return agent.logger
 }
 
 func nextAcceptBackoff(d time.Duration) time.Duration {
@@ -291,7 +312,7 @@ func (agent *Agent) Serve(listener net.Listener) error {
 
 			if isTransientAcceptError(err) {
 				backoff = nextAcceptBackoff(backoff)
-				agent.logger.Errorf("accept failed, retrying in %v: %v", backoff, err)
+				agent.log().Error("accept failed, retrying", "delay", backoff, "error", err)
 
 				if !agent.pause(backoff) {
 					return ErrShutdown
@@ -316,7 +337,7 @@ func (agent *Agent) Serve(listener net.Listener) error {
 			// The drain began between Accept and here. This connection has not
 			// shaken hands, so there is nothing to say goodbye to.
 			if err := c.Close(); err != nil {
-				agent.logger.Errorf("close connection: %v", err)
+				agent.log().Warn("close connection", "error", err)
 			}
 
 			return ErrShutdown
@@ -330,7 +351,7 @@ func (agent *Agent) Serve(listener net.Listener) error {
 				Handler:       agent.handler,
 				ErrorVariable: agent.errorVariable,
 				ErrorHandler:  agent.errorHandler,
-				Logger:        agent.logger,
+				Logger:        agent.log(),
 				Timeouts:      agent.timeouts,
 				MaxInFlight:   agent.maxInFlight,
 				Done:          agent.done,
@@ -380,7 +401,7 @@ func (agent *Agent) Shutdown(ctx context.Context) error {
 
 	for _, l := range listeners {
 		if err := l.Close(); err != nil {
-			agent.logger.Errorf("close listener: %v", err)
+			agent.log().Warn("close listener", "error", err)
 		}
 	}
 
@@ -389,7 +410,7 @@ func (agent *Agent) Shutdown(ctx context.Context) error {
 	for _, c := range conns {
 		// A connection can close by itself in the meantime, and needs no waking then.
 		if err := c.SetReadDeadline(time.Now()); err != nil && !errors.Is(err, net.ErrClosed) {
-			agent.logger.Errorf("wake read loop: %v", err)
+			agent.log().Warn("wake read loop", "error", err)
 		}
 	}
 
@@ -438,7 +459,7 @@ func (agent *Agent) closeAll() {
 
 	for _, c := range conns {
 		if err := c.Close(); err != nil {
-			agent.logger.Errorf("close connection: %v", err)
+			agent.log().Warn("close connection", "error", err)
 		}
 	}
 }

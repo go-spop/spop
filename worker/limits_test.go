@@ -7,6 +7,7 @@ package worker
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net"
 	"testing"
 	"testing/synctest"
@@ -16,7 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/frame"
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 )
@@ -172,7 +172,7 @@ func startWorkerLimited(t *testing.T, maxInFlight int, handler func(context.Cont
 
 	go Handle(conn, Config{
 		Handler:     handler,
-		Logger:      logger.NewNop(),
+		Logger:      slog.New(slog.DiscardHandler),
 		Done:        done,
 		MaxInFlight: maxInFlight,
 	})

@@ -12,13 +12,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/go-spop/spop/frame"
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
 )
@@ -58,7 +58,9 @@ type Config struct {
 	// ErrorHandler adds to the answer of a request that failed. Nil adds nothing.
 	ErrorHandler request.ErrorHandler
 
-	Logger   logger.Logger
+	// Logger is what the connection logs to, with the address of its peer. Nil
+	// means slog.Default().
+	Logger   *slog.Logger
 	Timeouts Timeouts
 
 	// BaseContext is the parent of this connection's context. Nil means
@@ -85,12 +87,21 @@ func Handle(conn *transport.Conn, cfg Config) {
 
 	ctx, cancel := context.WithCancel(base)
 
+	log := cfg.Logger
+	if log == nil {
+		log = slog.Default()
+	}
+
+	if addr := conn.RemoteAddr(); addr != nil {
+		log = log.With("remote", addr.String())
+	}
+
 	w := &worker{
 		conn:          conn,
 		handler:       cfg.Handler,
 		errorVariable: cmp.Or(cfg.ErrorVariable, DefaultErrorVariable),
 		errorHandler:  cfg.ErrorHandler,
-		logger:        cfg.Logger,
+		logger:        log,
 		timeouts:      cfg.Timeouts,
 		ctx:           ctx,
 		cancel:        cancel,
@@ -105,7 +116,7 @@ func Handle(conn *transport.Conn, cfg Config) {
 	}
 
 	if err := w.run(); err != nil {
-		cfg.Logger.Errorf("handle worker: %v", err)
+		log.Warn("connection failed", "error", err)
 	}
 }
 
@@ -159,7 +170,8 @@ type worker struct {
 	// by acquiring all N slots breaks the moment the limit is disabled.
 	slots chan struct{}
 
-	logger   logger.Logger
+	// logger has the address of the peer, and its engine-id once it has said so.
+	logger   *slog.Logger
 	timeouts Timeouts
 
 	// ctx is cancelled as run exits. A handler still working on a connection
@@ -172,7 +184,7 @@ type worker struct {
 
 func (w *worker) close() {
 	if err := w.conn.Close(); err != nil {
-		w.logger.Errorf("close connection: %v", err)
+		w.logger.Warn("close connection", "error", err)
 	}
 }
 
@@ -189,7 +201,7 @@ func (w *worker) close() {
 func (w *worker) disconnect(statusCode uint32, message string) {
 	w.disconnectOnce.Do(func() {
 		if err := w.sendAgentDisconnect(statusCode, message); err != nil {
-			w.logger.Errorf("send AgentDisconnect frame: %v", err)
+			w.logger.Warn("send AgentDisconnect frame", "error", err)
 		}
 	})
 }
@@ -453,6 +465,11 @@ func (w *worker) dispatch(f *frame.Frame) (transferred bool, done bool, err erro
 		// as the value an agent could group connections by; this agent does not
 		// group them, so it is reported and nothing more.
 		w.engineID = f.EngineID
+
+		// No handler runs before the handshake is over, so nothing else reads this.
+		if w.engineID != "" {
+			w.logger = w.logger.With("engine", w.engineID)
+		}
 
 		if err := w.sendAgentHello(agreed); err != nil {
 			// The AGENT-HELLO could not be written, so an AGENT-DISCONNECT

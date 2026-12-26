@@ -6,6 +6,7 @@ package client
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"testing"
 	"time"
@@ -15,7 +16,6 @@ import (
 
 	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
-	"github.com/go-spop/spop/logger"
 	"github.com/go-spop/spop/message"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
@@ -61,7 +61,7 @@ func TestClientSend(t *testing.T) {
 
 					return nil
 				},
-				Logger: logger.NewNop(),
+				Logger: slog.New(slog.DiscardHandler),
 			})
 
 			c := NewClient(conn)
@@ -94,7 +94,7 @@ func TestClientSendTakesNilForNoMessages(t *testing.T) {
 
 			return nil
 		},
-		Logger: logger.NewNop(),
+		Logger: slog.New(slog.DiscardHandler),
 	})
 
 	c := NewClient(conn)
