@@ -115,9 +115,13 @@ func negotiate(list *KV, frameLen uint32) (negotiated, *disconnectError) {
 
 // versionSupported reports whether this agent's version is one HAProxy will
 // accept. Section 3.2.5: the agent's version "must be lower or equal than one
-// of major versions announced by HAProxy". Entries that do not parse are
-// ignored rather than failing the whole list, so an unrecognised future format
-// alongside a usable version still negotiates.
+// of major versions announced by HAProxy". That is within a major version, as
+// section 3.2.4 has it: "When a major version is announced by HAProxy, it means
+// it also support all previous minor versions", and its example is that "2.0,
+// 1.5" means 2.0 and 1.0 to 1.5. A newer major version alone does not include
+// this one. Entries that do not parse are ignored rather than failing the whole
+// list, so an unrecognised future format alongside a usable version still
+// negotiates.
 func versionSupported(list string) bool {
 	for entry := range strings.SplitSeq(list, ",") {
 		// Section 3.2.4: "Spaces must be ignored, if any".
@@ -126,7 +130,7 @@ func versionSupported(list string) bool {
 			continue
 		}
 
-		if major > versionMajor || (major == versionMajor && minor >= versionMinor) {
+		if major == versionMajor && minor >= versionMinor {
 			return true
 		}
 	}
