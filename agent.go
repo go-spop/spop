@@ -60,8 +60,8 @@ func WithWriteTimeout(d time.Duration) Option {
 // there is no read in flight to hit EOF, so the connection stays in the
 // agent's roster, keeps its WaitGroup count, and -- with WithMaxConnections --
 // keeps its connection slot, all until Shutdown tears it down. And
-// WithIdleTimeout does not help: the idle deadline only fires against a read
-// that is actually armed, and none is armed while a NOTIFY sits here, so the
+// WithIdleTimeout does not help: a connection that has a handler running is
+// not idle, and one is running for as long as a NOTIFY sits here, so the
 // timeout an operator would naturally reach for to bound a stuck connection is
 // inert in exactly this state.
 func WithMaxInFlight(n int) Option {
@@ -382,10 +382,8 @@ func (agent *Agent) Shutdown(ctx context.Context) error {
 	// Set before anything else, and under the same mutex track takes. That is
 	// what keeps wg.Add from racing the wg.Wait below. It also establishes the
 	// ordering the deadline poke below depends on: this close happens-before
-	// any poke, so worker's armReadDeadline can re-check shuttingDown() right
-	// after arming its own deadline and trust that a poke able to land by then
-	// already has `done` closed; which is what makes that second check catch
-	// the race instead of missing it.
+	// any poke, so a read loop that the poke wakes sees `done` closed, and takes
+	// it for the drain that it is and not for a timeout.
 	agent.draining = true
 	close(agent.done)
 
