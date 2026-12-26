@@ -28,9 +28,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: 'Get Dependencies'
-        run: |
-          go get -v -t -d ./...
       - name: 'Test'
         run: |
           go test -coverprofile=coverage.txt -v ./...
@@ -59,12 +56,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: 'Get Dependencies'
-        run: |
-          go get -v -t -d ./...
       - name: 'Build'
         run: |
           go build -v ./...
       - name: 'Test'
         run: |
-          go test -v ./...
+          go test -race -v ./...

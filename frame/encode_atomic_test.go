@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -41,6 +42,17 @@ func TestFrameEncodeReportsTheAttemptedByteCount(t *testing.T) {
 	require.ErrorIs(t, err, errWriterFailed)
 	assert.Equal(t, accepted, n)
 	assert.ErrorContains(t, err, fmt.Sprintf("expect %d", total))
+}
+
+func TestFrameEncodeReportsAShortWriteWithoutAnError(t *testing.T) {
+	f := encodableHello(t)
+	defer ReleaseFrame(f)
+
+	const accepted = 3
+
+	n, err := f.Encode(shortWriter(accepted))
+	require.ErrorIs(t, err, io.ErrShortWrite)
+	assert.Equal(t, accepted, n)
 }
 
 func TestFrameEncodeRecordsTheFrameLength(t *testing.T) {
@@ -80,6 +92,12 @@ func (w *countingWriter) Write(p []byte) (int, error) {
 	w.writes++
 
 	return w.buf.Write(p)
+}
+
+type shortWriter int
+
+func (w shortWriter) Write(_ []byte) (int, error) {
+	return int(w), nil
 }
 
 type errAfter struct {

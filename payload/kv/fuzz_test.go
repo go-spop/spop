@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+//
+// SPDX-License-Identifier: MIT
+
+package kv
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func FuzzUnmarshal(f *testing.F) {
+	f.Add([]byte{0x03, 'B', 'a', 'r', 0x09, 0x03, 0x10, 0x20, 0x30, 0x04, 'V', 'a', 'l', 's', 0x08, 0x03, 'B', 'a', 'z'})
+	f.Add([]byte{0x00, 0x00})
+	f.Add([]byte{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 'a'})
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		have := NewKV()
+		if have.Unmarshal(data) != nil {
+			return
+		}
+
+		encoded, err := have.Bytes()
+		require.NoError(t, err)
+
+		again := NewKV()
+		require.NoError(t, again.Unmarshal(encoded))
+		require.Len(t, again.Data(), len(have.Data()))
+
+		actual, err := again.Bytes()
+		require.NoError(t, err)
+		assert.Equal(t, encoded, actual)
+	})
+}
+
+func FuzzUnmarshalNB(f *testing.F) {
+	f.Add([]byte{0x03, 'B', 'a', 'r', 0x09, 0x03, 0x10, 0x20, 0x30, 0x04, 'V', 'a', 'l', 's', 0x08, 0x03, 'B', 'a', 'z'}, uint8(2))
+	f.Add([]byte{0x03, 'F', 'e', 'e', 0x02, 0x0A, 0xFF}, uint8(1))
+	f.Add([]byte{}, uint8(0))
+
+	f.Fuzz(func(t *testing.T, data []byte, count uint8) {
+		have := NewKV()
+
+		n, err := have.UnmarshalNB(data, int(count))
+		require.GreaterOrEqual(t, n, 0)
+		require.LessOrEqual(t, n, len(data))
+
+		if err != nil {
+			return
+		}
+
+		require.Len(t, have.Data(), int(count))
+
+		whole := NewKV()
+		require.NoError(t, whole.Unmarshal(data[:n]))
+
+		expected, err := have.Bytes()
+		require.NoError(t, err)
+
+		actual, err := whole.Bytes()
+		require.NoError(t, err)
+		assert.Equal(t, expected, actual)
+	})
+}
