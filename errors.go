@@ -65,12 +65,12 @@ func (e *PanicError) Unwrap() error {
 // told the connection is over, and this is the agent honouring that.
 var errAfterDisconnect = errors.New("frame not sent: the AGENT-DISCONNECT has already gone out")
 
-// errUnsendable reports an answer that has an action SPOP has no type for, or that is
-// larger than what the connection agreed on. Nothing was sent, so there can be another.
+// errUnsendable reports a request that failed, and for which the variable for errors
+// alone is larger than what the connection agreed on. Nothing was sent.
 var errUnsendable = errors.New("the answer can't be sent")
 
 // ErrMalformedAction reports a LIST-OF-ACTIONS that does not parse against
-// section 3.4's grammar.
+// section 3.4's grammar, and an action with a scope that section 3.4 doesn't have.
 var ErrMalformedAction = errors.New("malformed action")
 
 // ErrTooManyArguments reports a message with more arguments than NB-ARGS, which is

@@ -80,7 +80,7 @@ func TestMuxHandle(t *testing.T) {
 
 			if tc.err == "" {
 				require.NoError(t, err)
-				assert.Len(t, req.Actions, len(tc.have))
+				assert.Equal(t, len(tc.have), req.Actions.Len())
 
 				return
 			}

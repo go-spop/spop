@@ -12,6 +12,7 @@ import (
 	"io"
 	"math"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -217,7 +218,7 @@ func (c *Client) Notify() error {
 //
 // An agent can answer a request that failed with an ACK as well, as package spop does.
 // That is no error here: look for the variable for errors in the actions.
-func (c *Client) Send(streamID, frameID uint64, messages spop.Messages) (spop.Actions, error) {
+func (c *Client) Send(streamID, frameID uint64, messages spop.Messages) ([]spop.Action, error) {
 	if err := c.send(frame.TypeNotify, streamID, frameID, messages); err != nil {
 		return nil, err
 	}
@@ -243,7 +244,7 @@ func (c *Client) Send(streamID, frameID uint64, messages spop.Messages) (spop.Ac
 		return nil, fmt.Errorf("error read AgentAck frame: %w", err)
 	}
 
-	return actions, nil
+	return slices.Collect(actions.All()), nil
 }
 
 // Disconnect sends the HAPROXY-DISCONNECT frame and waits for the AGENT-DISCONNECT

@@ -17,33 +17,17 @@ func FuzzActionsUnmarshal(f *testing.F) {
 	f.Add([]byte{0x01, 0x03, 0x00, 0x01, 'n', 0x08, 0x03, 'B', 'a', 'z', 0x02, 0x02, 0x01, 0x00})
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		have, err := unmarshal(data)
+		have, err := decodeActions(data)
 		if err != nil {
 			return
 		}
 
-		encoded := marshal(t, have)
+		encoded := encodeActions(have...)
 
-		again, err := unmarshal(encoded)
+		again, err := decodeActions(encoded)
 		require.NoError(t, err)
 		require.Len(t, again, len(have))
 
-		assert.Equal(t, encoded, marshal(t, again))
+		assert.Equal(t, encoded, encodeActions(again...))
 	})
-}
-
-func marshal(t *testing.T, actions Actions) []byte {
-	t.Helper()
-
-	var (
-		buf []byte
-		err error
-	)
-
-	for _, a := range actions {
-		buf, err = a.AppendBinary(buf)
-		require.NoError(t, err)
-	}
-
-	return buf
 }

@@ -35,8 +35,7 @@ func TestWorkerWritesNothingAfterTheAgentDisconnect(t *testing.T) {
 		assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeNormal)
 		<-sent
 
-		require.ErrorIs(t, w.sendAck(notifyFrame(t), nil), errAfterDisconnect)
-		require.ErrorIs(t, w.sendAck(notifyFrame(t), Actions{{Type: 0x7f, Scope: ScopeTransaction, Name: "url"}}), errAfterDisconnect)
+		require.ErrorIs(t, w.out.send(ackFrame(t)), errAfterDisconnect)
 
 		assertNoFrame(t, client, reader)
 	})
@@ -47,9 +46,9 @@ func TestWorkerWritesAnAckBeforeTheAgentDisconnect(t *testing.T) {
 	reader := bufio.NewReader(client)
 
 	written := make(chan error, 1)
-	have := notifyFrame(t)
+	have := ackFrame(t)
 
-	go func() { written <- w.sendAck(have, nil) }()
+	go func() { written <- w.out.send(have) }()
 
 	actual := readAgentFrame(t, reader)
 	require.Equal(t, frame.TypeAgentAck, actual.frameType)
@@ -60,10 +59,12 @@ func TestWorkerWritesAnAckBeforeTheAgentDisconnect(t *testing.T) {
 	require.NoError(t, <-written)
 }
 
-func notifyFrame(t *testing.T) notify {
+func ackFrame(t *testing.T) []byte {
 	t.Helper()
 
-	return notify{streamID: 7, frameID: 9}
+	actions := newActions(nil, notify{streamID: 7, frameID: 9}, frame.MaxFrameSize)
+
+	return actions.ack()
 }
 
 func newObservedWorker(t *testing.T) (net.Conn, *worker) {
