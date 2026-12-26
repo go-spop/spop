@@ -12,7 +12,9 @@ import (
 	"io"
 	"net"
 
+	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
+	"github.com/go-spop/spop/message"
 )
 
 // Client is a simple client for spop protocol, this should only be used for testing purpose.
@@ -56,6 +58,8 @@ func (c *Client) Init() error {
 		if responseFrame.FrameID != uint64(0) || responseFrame.StreamID != uint64(0) {
 			return fmt.Errorf("FrameID or StreamID mismatch")
 		}
+	case frame.TypeAgentDisconnect:
+		return newDisconnectError(responseFrame)
 	default:
 		return fmt.Errorf("unexpected frame type: %v", responseFrame.Type)
 	}
@@ -81,32 +85,57 @@ func (c *Client) send(f *frame.Frame) error {
 	return nil
 }
 
-// Notify send an empty Notify frame.
+// Notify sends a NOTIFY frame without messages and waits for it to be acknowledged.
 func (c *Client) Notify() error {
+	_, err := c.Send(1, 1, message.NewMessages())
+
+	return err
+}
+
+// Send sends messages in a NOTIFY frame, and returns the actions of the ACK frame
+// that answers it. It returns a DisconnectError if the agent disconnects instead.
+// Nil is the same as no messages.
+func (c *Client) Send(streamID, frameID uint64, messages *message.Messages) (action.Actions, error) {
 	f := frame.AcquireFrame()
 	defer frame.ReleaseFrame(f)
 
 	f.Type = frame.TypeNotify
-	f.StreamID = 1
-	f.FrameID = 1
+	f.StreamID = streamID
+	f.FrameID = frameID
+
+	if messages == nil {
+		messages = message.NewMessages()
+	}
+
+	// The messages belong to the caller, and those of a frame are released with it.
+	own := f.Messages
+	f.Messages = messages
 
 	err := c.send(f)
+	f.Messages = own
+
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	responseFrame := frame.AcquireFrame()
-	defer frame.ReleaseFrame(responseFrame)
+	response := frame.AcquireFrame()
+	defer frame.ReleaseFrame(response)
 
-	if err := responseFrame.ReadLimit(c.reader, frame.MaxFrameSize, frame.FromAgent); err != nil {
-		return fmt.Errorf("error read AgentAck frame: %w", err)
+	if err := response.ReadLimit(c.reader, frame.MaxFrameSize, frame.FromAgent); err != nil {
+		return nil, fmt.Errorf("error read AgentAck frame: %w", err)
 	}
 
-	if responseFrame.Type != frame.TypeAgentAck {
-		return fmt.Errorf("unexpected frame type: %v", responseFrame.Type)
+	switch {
+	case response.Type == frame.TypeAgentDisconnect:
+		return nil, newDisconnectError(response)
+	case response.Type != frame.TypeAgentAck:
+		return nil, fmt.Errorf("unexpected frame type: %v", response.Type)
+	case response.StreamID != streamID || response.FrameID != frameID:
+		// Section 3.2.7: those of the NOTIFY have to be used.
+		return nil, fmt.Errorf("the ACK is for stream %d frame %d instead of stream %d frame %d", response.StreamID, response.FrameID, streamID, frameID)
 	}
 
-	return nil
+	return response.Actions, nil
 }
 
 // Stop the client by sending HAProxyDisconnect frame.
