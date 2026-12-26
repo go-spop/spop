@@ -74,6 +74,7 @@ Legend: ✅ supported, ❌ not supported.
 | [Section 3.3: Events and messages](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1002) |   ✅   |                                                                                  |
 | [Section 3.4: Actions](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1053)             |   ✅   | `SetVar` and `UnsetVar` in all scopes                                            |
 | [Section 3.5: Errors](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1102)              |   ✅   |                                                                                  |
+| Headers of the client and the backend                                                                 |   ✅   | Package `headers`. To set those that HAProxy has no rule for needs HAProxy 3.4   |
 | Fragmentation and `async`                                                                             |   ❌   | HAProxy 3.1 removed both                                                         |
 
 ## Compatibility
