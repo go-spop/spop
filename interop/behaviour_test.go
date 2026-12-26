@@ -499,7 +499,7 @@ func answerCounting(t *testing.T, waiting *atomic.Int32) func(context.Context, *
 
 		req.Actions.SetVar(action.ScopeTransaction, "allow", true)
 
-		switch parseHeaders(t, m.KV.Get).Get("X-Test") {
+		switch parseHeaders(t, m.KV).Get("X-Test") {
 		case "slow":
 			select {
 			case <-ctx.Done():

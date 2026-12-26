@@ -100,11 +100,9 @@ func checkRequest(req *request.Request, m *message.Message) error {
 		return err
 	}
 
-	path, _ := m.KV.Get("path")
-
-	target, ok := path.(string)
-	if !ok {
-		return errArgument
+	target, err := m.KV.GetAs[string]("path")
+	if err != nil {
+		return err
 	}
 
 	r := http.Request{Header: list.HTTP()}
@@ -263,11 +261,9 @@ func without(list headers.Headers, name string) string {
 }
 
 func arguments(m *message.Message) (headers.Headers, error) {
-	value, _ := m.KV.Get("headers")
-
-	data, ok := value.([]byte)
-	if !ok {
-		return nil, errArgument
+	data, err := m.KV.GetAs[[]byte]("headers")
+	if err != nil {
+		return nil, err
 	}
 
 	return headers.Parse(data)

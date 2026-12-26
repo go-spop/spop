@@ -33,15 +33,15 @@ type negotiated struct {
 // Section 3.2.4 requires an AGENT-DISCONNECT rather than an AGENT-HELLO when an
 // item is missing or an incompatibility is detected.
 //
-// Each mandatory item is read with a type assertion: a KV-VALUE carries its own
-// TYPED-DATA type nibble, so a peer chooses the Go type and a wrong one must be
-// reported rather than trusted. A present-but-mistyped item is treated as an
-// unusable value, which is the same "value not found" the codes describe.
+// A KV-VALUE carries its own TYPED-DATA type nibble, so a peer chooses the Go type
+// and a wrong one must be reported rather than trusted. A present-but-mistyped item
+// is treated as an unusable value, which is the same "value not found" the codes
+// describe.
 func negotiate(f *frame.Frame) (negotiated, *disconnectError) {
 	var out negotiated
 
-	versions, ok := stringItem(f, "supported-versions")
-	if !ok {
+	versions, err := f.KV.GetAs[string]("supported-versions")
+	if err != nil {
 		return out, &disconnectError{statusCodeNoVersion, "no usable supported-versions in the HAProxyHello"}
 	}
 
@@ -52,13 +52,8 @@ func negotiate(f *frame.Frame) (negotiated, *disconnectError) {
 		}
 	}
 
-	value, found := f.KV.Get("max-frame-size")
-	if !found {
-		return out, &disconnectError{statusCodeNoMaxFrameSize, "no max-frame-size in the HAProxyHello"}
-	}
-
-	peerFrameSize, ok := value.(uint32)
-	if !ok {
+	peerFrameSize, err := f.KV.GetAs[uint32]("max-frame-size")
+	if err != nil {
 		return out, &disconnectError{statusCodeNoMaxFrameSize, "no usable max-frame-size in the HAProxyHello"}
 	}
 
@@ -82,7 +77,7 @@ func negotiate(f *frame.Frame) (negotiated, *disconnectError) {
 	// one is refused. The list itself is not read: the agent's own capabilities
 	// are a fixed "pipelining", which section 3.2.1 makes symmetrical, so a peer
 	// that does not name it simply will not use it.
-	if _, ok := stringItem(f, "capabilities"); !ok {
+	if _, err = f.KV.GetAs[string]("capabilities"); err != nil {
 		return out, &disconnectError{statusCodeNoCapabilities, "no usable capabilities in the HAProxyHello"}
 	}
 
@@ -91,19 +86,6 @@ func negotiate(f *frame.Frame) (negotiated, *disconnectError) {
 	out.maxFrameSize = min(peerFrameSize, frame.MaxFrameSize)
 
 	return out, nil
-}
-
-// stringItem reads a mandatory STRING item, reporting absence and a peer-chosen
-// wrong type the same way.
-func stringItem(f *frame.Frame, name string) (string, bool) {
-	value, found := f.KV.Get(name)
-	if !found {
-		return "", false
-	}
-
-	s, ok := value.(string)
-
-	return s, ok
 }
 
 // versionSupported reports whether this agent's version is one HAProxy will

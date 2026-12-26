@@ -22,14 +22,11 @@ type DisconnectError struct {
 }
 
 func newDisconnectError(f *frame.Frame) *DisconnectError {
-	code, _ := f.KV.Get("status-code")
-	message, _ := f.KV.Get("message")
+	// What is missing or has another type is left at zero.
+	code, _ := f.KV.GetAs[uint32]("status-code")
+	message, _ := f.KV.GetAs[string]("message")
 
-	e := &DisconnectError{}
-	e.StatusCode, _ = code.(uint32)
-	e.Message, _ = message.(string)
-
-	return e
+	return &DisconnectError{StatusCode: code, Message: message}
 }
 
 // Error implements error.

@@ -180,11 +180,10 @@ func readClientHeaders(_ context.Context, req *request.Request) {
 		return
 	}
 
-	host, _ := m.KV.Get("host")
-	value, _ := m.KV.Get("headers")
+	host, _ := m.KV.GetAs[string]("host")
 
-	data, ok := value.([]byte)
-	if !ok {
+	data, err := m.KV.GetAs[[]byte]("headers")
+	if err != nil {
 		return
 	}
 
