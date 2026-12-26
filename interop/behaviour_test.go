@@ -156,11 +156,7 @@ func TestOversizedAnswer(t *testing.T) {
 				before := waiting.Load()
 
 				for i := range others {
-					wg.Add(1)
-
-					go func() {
-						defer wg.Done()
-
+					wg.Go(func() {
 						req, _ := http.NewRequest(http.MethodGet, h.url, nil)
 						req.Header.Set("X-Test", "wait")
 
@@ -168,7 +164,7 @@ func TestOversizedAnswer(t *testing.T) {
 							_ = resp.Body.Close()
 							statuses[i] = resp.StatusCode
 						}
-					}()
+					})
 				}
 
 				// Only then do the others wait for an answer on the connection.

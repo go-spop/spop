@@ -4,10 +4,6 @@
 
 package kv
 
-import "sync"
+import "github.com/go-spop/spop/internal/pool"
 
-var kvPool = sync.Pool{
-	New: func() any {
-		return NewKV()
-	},
-}
+var kvPool = pool.New(NewKV)

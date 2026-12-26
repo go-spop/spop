@@ -7,7 +7,6 @@ package frame
 
 import (
 	"bytes"
-	"io"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,17 +30,13 @@ func TestFrameRead(t *testing.T) {
 }
 
 func BenchmarkFrameRead(b *testing.B) {
-	readers := make([]io.Reader, b.N)
-
-	for idx := range readers {
-		readers[idx] = bytes.NewBuffer(testFrame)
-	}
-
 	b.ReportAllocs()
-	b.ResetTimer()
 
-	for i := 0; i < b.N; i++ {
-		f := NewFrame()
-		_ = f.Read(readers[i])
+	reader := bytes.NewReader(nil)
+
+	for b.Loop() {
+		reader.Reset(testFrame)
+
+		_ = NewFrame().Read(reader)
 	}
 }

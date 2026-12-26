@@ -46,12 +46,7 @@ func newRequest() *Request {
 
 // AcquireRequest returns an empty request from the pool.
 func AcquireRequest() *Request {
-	m := requestPool.Get()
-	if m == nil {
-		return newRequest()
-	}
-
-	return m.(*Request)
+	return requestPool.Get()
 }
 
 // ReleaseRequest returns m to the pool. It must not be used afterwards.

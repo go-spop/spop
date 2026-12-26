@@ -4,10 +4,6 @@
 
 package request
 
-import "sync"
+import "github.com/go-spop/spop/internal/pool"
 
-var requestPool = sync.Pool{
-	New: func() any {
-		return newRequest()
-	},
-}
+var requestPool = pool.New(newRequest)
