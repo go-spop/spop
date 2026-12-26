@@ -26,7 +26,7 @@ applies to 2.8.34, 3.0.33, 3.2.29, 3.3.20, 3.4.10 and 3.5.1.
   ```
 - **Ask the agent after your other rules,** with `http-request send-spoe-group`. A message with `event on-frontend-http-request` is sent
   before all `http-request` rules, so the agent sees `Host` and `X-Forwarded-For` as the client wrote them, also if a rule changes or
-  rejects them afterwards. The [examples](https://pkg.go.dev/github.com/go-spop/spop/agent#pkg-examples) have rules for these.
+  rejects them afterwards. The [examples](https://pkg.go.dev/github.com/go-spop/spop#pkg-examples) have rules for these.
 - **Remove headers that the backend trusts** before you set those of the agent, or a client can send its own `Remote-User`.
 - **Deny the response by default too** if the agent has to see it. An error at that point lets it through as it is:
 
@@ -60,7 +60,7 @@ for all actions together and the few bytes of the frame in front of them: its ty
 request, so HAProxy gets an answer without the actions of the handler:
 
 - **The agent sets the variable for errors itself,** to 259 or 355. That only works if it has the same name as in the configuration, which
-  is `error` unless you use `agent.WithErrorVariable("other")`. `agent.WithErrorHandler` can add to it.
+  is `error` unless you use `spop.WithErrorVariable("other")`. `spop.WithErrorHandler` can add to it.
 - **HAProxy doesn't count it as an error.** It isn't in its log or its statistics, but in the log of the agent.
 
 Without this, the agent would have to disconnect, and all other requests that wait on that connection would fail too.
@@ -83,7 +83,7 @@ Without this, the agent would have to disconnect, and all other requests that wa
 - **`:authority` replaces `Host`** in HTTP/2 if they differ, without an error, so no rule can see that they did. In HTTP/1, a target with
   another host than `Host` is a 400, unless `option accept-unsafe-violations-in-http-request` is set.
 - **Line breaks in a variable** are encoded as `%0D%0A` by `set-header` with `%[var(…)]`.
-- **`agent.WithIdleTimeout` can fail requests,** when HAProxy sends one just as the agent closes the connection. It is off by default. With a
+- **`spop.WithIdleTimeout` can fail requests,** when HAProxy sends one just as the agent closes the connection. It is off by default. With a
   short one, 2 of 30 requests failed.
 
 ## Versions 3.4.10 and 3.5.1

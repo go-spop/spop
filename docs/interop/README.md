@@ -53,9 +53,9 @@ By default the client does as the specification says. Only the agent of criteo n
 
 | Setting                                 | Without it                                                     |
 | --------------------------------------- | -------------------------------------------------------------- |
-| `client.WithAnyInteger()`               | `Init` fails, as `max-frame-size` has the wrong type           |
-| `client.WithCapabilities("pipelining")` | The agent closes the connection                                |
-| `client.WithEngineID("…")`              | The agent closes the connection                                |
+| `spoptest.WithAnyInteger()`               | `Init` fails, as `max-frame-size` has the wrong type           |
+| `spoptest.WithCapabilities("pipelining")` | The agent closes the connection                                |
+| `spoptest.WithEngineID("…")`              | The agent closes the connection                                |
 
 These agents were only tried with `client`, not behind HAProxy.
 

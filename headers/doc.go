@@ -21,7 +21,7 @@
 //
 // A message with "event on-frontend-http-request" is sent before all http-request
 // rules. To let the agent see the headers after those, use send-spoe-group. The
-// examples of the package agent do.
+// examples of the package spop do.
 //
 // The form is described in the configuration manual of HAProxy, section 7.3.6,
 // "req.hdrs_bin": pairs of strings, each with its length in front as a varint of

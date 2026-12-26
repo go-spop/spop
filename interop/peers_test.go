@@ -20,9 +20,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/go-spop/spop/action"
-	"github.com/go-spop/spop/client"
-	"github.com/go-spop/spop/message"
+	"github.com/go-spop/spop"
+	"github.com/go-spop/spop/spoptest"
 )
 
 func TestPeers(t *testing.T) {
@@ -38,21 +37,21 @@ func TestPeers(t *testing.T) {
 	// agent leaves the request without an answer, which is all that the client sees of
 	// it. Any other error is a failure of the test, as is another kind than expected.
 	type refusal struct {
-		options []client.Option
+		options []spoptest.Option
 		err     error
 	}
 
-	both := action.Actions{
-		action.NewSetVar(action.ScopeTransaction, "a", "1"),
-		action.NewSetVar(action.ScopeTransaction, "b", "2"),
+	both := spop.Actions{
+		spop.NewSetVar(spop.ScopeTransaction, "a", "1"),
+		spop.NewSetVar(spop.ScopeTransaction, "b", "2"),
 	}
 
 	testCases := []struct {
 		name     string
-		have     []client.Option
+		have     []spoptest.Option
 		refused  map[string]refusal
 		expected map[string]any
-		messages action.Actions
+		messages spop.Actions
 		stop     error
 	}{
 		{
@@ -62,14 +61,14 @@ func TestPeers(t *testing.T) {
 		},
 		{
 			name: "criteo",
-			have: []client.Option{client.WithCapabilities("pipelining"), client.WithEngineID("interop"), client.WithAnyInteger()},
+			have: []spoptest.Option{spoptest.WithCapabilities("pipelining"), spoptest.WithEngineID("interop"), spoptest.WithAnyInteger()},
 			refused: map[string]refusal{
-				"capabilities": {[]client.Option{client.WithEngineID("interop"), client.WithAnyInteger()}, io.EOF},
-				"engine-id":    {[]client.Option{client.WithCapabilities("pipelining"), client.WithAnyInteger()}, io.EOF},
-				"integer":      {[]client.Option{client.WithCapabilities("pipelining"), client.WithEngineID("interop")}, client.ErrMaxFrameSize},
+				"capabilities": {[]spoptest.Option{spoptest.WithEngineID("interop"), spoptest.WithAnyInteger()}, io.EOF},
+				"engine-id":    {[]spoptest.Option{spoptest.WithCapabilities("pipelining"), spoptest.WithAnyInteger()}, io.EOF},
+				"integer":      {[]spoptest.Option{spoptest.WithCapabilities("pipelining"), spoptest.WithEngineID("interop")}, spoptest.ErrMaxFrameSize},
 			},
 			expected: map[string]any{
-				"null": errNoAnswer, "int32 negative": action.ErrMalformedAction, "uint64": action.ErrMalformedAction, "int64 negative": int64(0),
+				"null": errNoAnswer, "int32 negative": spop.ErrMalformedAction, "uint64": spop.ErrMalformedAction, "int64 negative": int64(0),
 				"int32": int64(math.MaxInt32), "uint32": uint64(math.MaxUint32),
 			},
 			messages: both,
@@ -81,7 +80,7 @@ func TestPeers(t *testing.T) {
 			},
 			// The library reads on after the last argument of a message, and takes the
 			// name of the next message for one more.
-			messages: action.Actions{both[0], action.NewSetVar(action.ScopeTransaction, "echo", false), both[1]},
+			messages: spop.Actions{both[0], spop.NewSetVar(spop.ScopeTransaction, "echo", false), both[1]},
 			stop:     errNoAnswer,
 		},
 		{
@@ -105,7 +104,7 @@ func TestPeers(t *testing.T) {
 			}
 
 			t.Run("ShouldAnswerHealthCheck", func(t *testing.T) {
-				options := append([]client.Option{client.WithHealthcheck()}, tc.have...)
+				options := append([]spoptest.Option{spoptest.WithHealthcheck()}, tc.have...)
 				c, conn := dialPeer(t, address, options...)
 				require.NoError(t, c.Init())
 
@@ -118,7 +117,7 @@ func TestPeers(t *testing.T) {
 					c, _ := dialPeer(t, address, tc.have...)
 					require.NoError(t, c.Init())
 
-					messages := message.NewMessages()
+					messages := spop.NewMessages()
 					messages.Add("echo").KV.Add("v", have)
 
 					actions, err := c.Send(7, 3, messages)
@@ -135,7 +134,7 @@ func TestPeers(t *testing.T) {
 					}
 
 					require.NoError(t, err)
-					assert.Equal(t, action.Actions{action.NewSetVar(action.ScopeTransaction, "v", expected)}, actions)
+					assert.Equal(t, spop.Actions{spop.NewSetVar(spop.ScopeTransaction, "v", expected)}, actions)
 				})
 			}
 
@@ -143,7 +142,7 @@ func TestPeers(t *testing.T) {
 				c, _ := dialPeer(t, address, tc.have...)
 				require.NoError(t, c.Init())
 
-				messages := message.NewMessages()
+				messages := spop.NewMessages()
 				messages.Add("echo").KV.Add("a", "1")
 				messages.Add("echo").KV.Add("b", "2")
 
@@ -203,7 +202,7 @@ func startPeer(t *testing.T, directory, name string) string {
 	return address
 }
 
-func dialPeer(t *testing.T, address string, options ...client.Option) (client.Client, net.Conn) {
+func dialPeer(t *testing.T, address string, options ...spoptest.Option) (spoptest.Client, net.Conn) {
 	t.Helper()
 
 	conn, err := net.Dial("tcp", address)
@@ -211,5 +210,5 @@ func dialPeer(t *testing.T, address string, options ...client.Option) (client.Cl
 	t.Cleanup(func() { _ = conn.Close() })
 	require.NoError(t, conn.SetDeadline(time.Now().Add(time.Second)))
 
-	return client.NewClient(conn, options...), conn
+	return spoptest.NewClient(conn, options...), conn
 }
