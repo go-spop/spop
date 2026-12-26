@@ -23,9 +23,8 @@ func (w *worker) processNotify(streamID, frameID uint64, messages Messages) {
 		w.owed.Add(-1)
 	}()
 
-	// Released once the handler has returned AND its ACK has been written.
-	// Releasing at handler return would admit a new NOTIFY while the previous
-	// ACK was still going out, which is not what "in flight" means.
+	// Released once the handler has returned and its ACK is with the writer, which
+	// has a handler wait if the peer doesn't read what it is sent.
 	defer w.releaseSlot()
 
 	req := &Request{
@@ -45,15 +44,12 @@ func (w *worker) processNotify(streamID, frameID uint64, messages Messages) {
 			return
 		}
 
-		w.logger.Warn("ack frame write failed", "error", err)
+		// Not even the answer which says that the request failed can be sent, as
+		// the name of its variable alone is too long for a frame. HAProxy would wait
+		// for an ACK until "timeout processing", so the connection ends instead,
+		// which fails the request at once.
+		w.logger.Warn("ack frame can't be sent", "error", err)
 
-		// A write that failed part way through has put a partial frame on the wire,
-		// and every frame after it would be read against the wrong offset. Reading on
-		// as if nothing had happened is the one thing this connection cannot do.
-		//
-		// The disconnect goes first, while the socket may still carry it. When it
-		// can't, that write fails in turn and is logged, which costs nothing:
-		// disconnectOnce means the peer is owed no second attempt.
 		w.disconnect(statusCodeIOError, err.Error())
 		w.close()
 	}
@@ -140,36 +136,23 @@ func (w *worker) appendAck(buf []byte, id notify, actions Actions) ([]byte, erro
 	return buf, nil
 }
 
-// sendAck sends the ACK for id with actions, unless this connection has already said
-// goodbye. The error is errUnsendable if nothing was sent because of the actions.
-//
-// The lock spans the check and the write so the two cannot interleave with
-// sendAgentDisconnect, which takes the same lock: section 3.2.9 makes the
-// AGENT-DISCONNECT the last frame on the connection, and an ACK that passed an
-// unlocked check could still land behind it. It is encoded in there as well, so that a
-// peer which reads slowly has one encoded ACK waiting for it, and not one for every
-// request.
+// sendAck gives the ACK of a NOTIFY to the writer, with the actions that answer it.
+// The error is errUnsendable if they can't be encoded for this connection, in which
+// case nothing is sent, and errAfterDisconnect if the connection has said goodbye.
 //
 // Every frame goes out on the connection it belongs to. Section 3.2.1's "async"
 // capability would have allowed an ACK to leave on a sibling of the same engine; this
 // agent does not advertise it, so an ACK whose own connection has gone is dropped
 // rather than rerouted.
 func (w *worker) sendAck(id notify, actions Actions) error {
-	w.sendMu.Lock()
-	defer w.sendMu.Unlock()
-
-	if w.goodbyeSent {
+	if w.out.isStopped() {
 		return errAfterDisconnect
 	}
 
-	ack, err := w.appendAck(w.ack[:0], id, actions)
+	ack, err := w.appendAck(w.out.buffer(), id, actions)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errUnsendable, err)
 	}
 
-	// Kept for the next one, which the lock makes safe: the write is over when
-	// WriteFrame returns.
-	w.ack = ack
-
-	return w.conn.WriteFrame(ack)
+	return w.out.send(ack)
 }

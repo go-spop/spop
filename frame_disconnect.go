@@ -9,19 +9,15 @@ import (
 	"github.com/go-spop/spop/internal/frame"
 )
 
-// sendAgentDisconnect writes the last frame this connection will carry.
+// sendAgentDisconnect writes the last frame this connection will carry, after
+// those that wait to be written, and returns when that is done.
 //
-// The latch is set before the write and under the same lock an ACK takes, so
-// section 3.2.9's "nothing after the AGENT-DISCONNECT" holds against a NOTIFY
-// handler finishing on another goroutine. It is set even if the write below
-// fails: the connection has committed to closing either way, and an ACK sent
-// after a failed goodbye is no more deliverable than one sent after a good one.
+// Section 3.2.9's "nothing after the AGENT-DISCONNECT" holds against a NOTIFY
+// handler finishing on another goroutine, as the writer stops with this frame. It
+// does so even if the write fails: the connection has committed to closing either
+// way, and an ACK sent after a failed goodbye is no more deliverable than one sent
+// after a good one.
 func (w *worker) sendAgentDisconnect(statusCode uint32, message string) error {
-	w.sendMu.Lock()
-	defer w.sendMu.Unlock()
-
-	w.goodbyeSent = true
-
 	list := NewKV()
 
 	list.Add("status-code", statusCode)
@@ -32,7 +28,7 @@ func (w *worker) sendAgentDisconnect(statusCode uint32, message string) error {
 		return err
 	}
 
-	return w.conn.WriteFrame(buf)
+	return w.out.finish(buf)
 }
 
 // logDisconnect logs why HAProxy ends the connection, unless nothing is wrong.

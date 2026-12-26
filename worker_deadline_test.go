@@ -55,6 +55,26 @@ func TestWorkerTimeoutClosesConnectionWithoutDeadlines(t *testing.T) {
 	})
 }
 
+func TestWorkerHandshakeTimeoutCoversTheAgentHello(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conn := startWorkerTimeouts(t, timeouts{Handshake: 50 * time.Millisecond})
+		reader := bufio.NewReader(conn)
+
+		hello := haproxyHello(t)
+
+		_, err := hello.Encode(conn)
+		require.NoError(t, err)
+
+		time.Sleep(100 * time.Millisecond)
+
+		require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, reader).frameType)
+		assertAgentDisconnect(t, readAgentFrame(t, reader), expectedStatusCodeTimeout)
+
+		_, err = reader.ReadByte()
+		require.ErrorIs(t, err, io.EOF)
+	})
+}
+
 func TestWorkerIdleTimeoutDisconnects(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		conn := startWorkerTimeouts(t, timeouts{Idle: 50 * time.Millisecond})

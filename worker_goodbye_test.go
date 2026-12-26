@@ -81,11 +81,17 @@ func newObservedWorker(t *testing.T) (net.Conn, *worker) {
 	conn := transport.NewConn(server)
 	conn.SetWriteTimeout(2 * time.Second)
 
-	return client, &worker{
+	w := &worker{
 		conn:    conn,
 		handler: func(context.Context, *Request) error { return nil },
 		logger:  slog.New(slog.DiscardHandler),
 		ctx:     ctx,
 		cancel:  cancel,
 	}
+
+	w.out = newWriter(w.conn, w.writeFailed)
+
+	t.Cleanup(w.flush)
+
+	return client, w
 }

@@ -6,9 +6,12 @@ package spop
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"net"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -143,6 +146,81 @@ func TestWorkerTouchKeepsTheNewest(t *testing.T) {
 	}
 }
 
+func TestWorkerClosesWhenThePeerStopsSendingAndReading(t *testing.T) {
+	testCases := []struct {
+		name string
+		have error
+	}{
+		{"ShouldCloseAfterEOF", io.EOF},
+		{"ShouldCloseAfterReset", syscall.ECONNRESET},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				client, server := net.Pipe()
+				defer client.Close()
+
+				var (
+					have bytes.Buffer
+					log  logtest.Recorder
+				)
+
+				hello := haproxyHello(t)
+
+				_, err := hello.Encode(&have)
+				require.NoError(t, err)
+
+				writeNotify(t, &have, 1, 1)
+				writeNotify(t, &have, 2, 1)
+
+				cancelled := make(chan struct{})
+				done := make(chan struct{})
+
+				go func() {
+					defer close(done)
+
+					serve(transport.NewConn(&stopsSending{Conn: server, have: &have, err: tc.have}), connConfig{
+						Handler: func(ctx context.Context, req *Request) error {
+							if req.StreamID == 2 {
+								<-ctx.Done()
+								close(cancelled)
+							}
+
+							return nil
+						},
+						Logger: log.Logger(),
+					})
+				}()
+
+				require.Equal(t, frame.TypeAgentHello, readAgentFrame(t, bufio.NewReader(client)).frameType)
+
+				<-done
+				<-cancelled
+
+				assert.Empty(t, log.Lines())
+			})
+		})
+	}
+}
+
+type stopsSending struct {
+	net.Conn
+
+	have *bytes.Buffer
+	err  error
+}
+
+func (c *stopsSending) Read(p []byte) (int, error) {
+	if c.have.Len() == 0 {
+		time.Sleep(time.Second)
+
+		return 0, c.err
+	}
+
+	return c.have.Read(p)
+}
+
 func TestWorkerDoesNotLogItsOwnClose(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		conn, server := net.Pipe()
@@ -177,8 +255,7 @@ func TestWorkerDoesNotLogItsOwnClose(t *testing.T) {
 		<-done
 
 		lines := log.Lines()
-		require.Len(t, lines, 2)
-		assert.Contains(t, lines[0], "ack frame write failed")
-		assert.Contains(t, lines[1], "AgentDisconnect")
+		require.Len(t, lines, 1)
+		assert.Contains(t, lines[0], "frame write failed")
 	})
 }

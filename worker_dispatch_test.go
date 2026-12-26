@@ -102,11 +102,17 @@ func newTestWorker(t *testing.T) *worker {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
-	return &worker{
+	w := &worker{
 		conn:    transport.NewConn(server),
 		handler: func(context.Context, *Request) error { return nil },
 		logger:  slog.New(slog.DiscardHandler),
 		ctx:     ctx,
 		cancel:  cancel,
 	}
+
+	w.out = newWriter(w.conn, w.writeFailed)
+
+	t.Cleanup(w.flush)
+
+	return w
 }
