@@ -98,18 +98,18 @@ http-request set-headers-bin var(txn.auth.request_headers)
 ```
 
 ```go
-set, err := headers.Headers{{Name: "Remote-User", Value: "john"}}.Bytes()
-remove, err := headers.NamesBytes("X-Secret")
+set, err := headers.Headers{{Name: "Remote-User", Value: "john"}}.MarshalBinary()
+remove, err := headers.Names{"X-Secret"}.MarshalBinary()
 ```
 
 ### Things to know
 
 #### Allowed, but good to know
 
-- **Always use `Headers.Bytes`.** Line breaks are not encoded here, so a value that has them **adds headers of its own**. `Bytes` returns an
+- **Always use `Headers.MarshalBinary`.** Line breaks are not encoded here, so a value that has them **adds headers of its own**. `MarshalBinary` returns an
   error for those. A list without an end is a 500.
 - **`set-headers-bin` keeps only the last** of several headers with one name. Use `add-headers-bin` for `Set-Cookie`.
-- **Some headers are left out** without an error, such as `Connection`, `Content-Length` and `Proxy-Authenticate`. See `Headers.Bytes`.
+- **Some headers are left out** without an error, such as `Connection`, `Content-Length` and `Proxy-Authenticate`. See `Headers.MarshalBinary`.
 - The differences since 3.1, below, apply too.
 
 ## Versions 3.2.29 and 3.3.20

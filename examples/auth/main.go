@@ -115,12 +115,12 @@ func checkRequest(_ context.Context, req *spop.Request, m *spop.Message) error {
 		toBackend = append(toBackend, headers.Header{Name: "Cookie", Value: cookies})
 	}
 
-	set, err := toBackend.Bytes()
+	set, err := toBackend.MarshalBinary()
 	if err != nil {
 		return err
 	}
 
-	remove, err := headers.NamesBytes("Cookie")
+	remove, err := headers.Names{"Cookie"}.MarshalBinary()
 	if err != nil {
 		return err
 	}
@@ -152,14 +152,14 @@ func checkResponse(_ context.Context, req *spop.Request, m *spop.Message) error 
 		}
 	}
 
-	remove, err := headers.NamesBytes(internal...)
+	remove, err := headers.Names(internal).MarshalBinary()
 	if err != nil {
 		return err
 	}
 
 	caching := cacheControl(list)
 
-	toClient, err := headers.Headers{{Name: "Cache-Control", Value: caching}}.Bytes()
+	toClient, err := headers.Headers{{Name: "Cache-Control", Value: caching}}.MarshalBinary()
 	if err != nil {
 		return err
 	}

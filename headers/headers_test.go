@@ -5,7 +5,9 @@
 package headers
 
 import (
+	"encoding"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -57,7 +59,7 @@ func TestParse(t *testing.T) {
 	}
 }
 
-func TestHeadersBytes(t *testing.T) {
+func TestHeadersMarshalBinary(t *testing.T) {
 	testCases := []struct {
 		name     string
 		have     Headers
@@ -84,7 +86,7 @@ func TestHeadersBytes(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actual, err := tc.have.Bytes()
+			actual, err := tc.have.MarshalBinary()
 
 			require.ErrorIs(t, err, tc.err)
 			assert.Equal(t, tc.expected, string(actual))
@@ -92,14 +94,14 @@ func TestHeadersBytes(t *testing.T) {
 	}
 }
 
-func TestHeadersBytesHidesValue(t *testing.T) {
-	_, err := Headers{{"Authorization", "secret\n"}}.Bytes()
+func TestHeadersMarshalBinaryHidesValue(t *testing.T) {
+	_, err := Headers{{"Authorization", "secret\n"}}.MarshalBinary()
 
 	require.ErrorIs(t, err, ErrInvalidValue)
 	assert.NotContains(t, err.Error(), "secret")
 }
 
-func TestNamesBytes(t *testing.T) {
+func TestNamesMarshalBinary(t *testing.T) {
 	testCases := []struct {
 		name     string
 		have     []string
@@ -113,10 +115,99 @@ func TestNamesBytes(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actual, err := NamesBytes(tc.have...)
+			actual, err := Names(tc.have).MarshalBinary()
 
 			require.ErrorIs(t, err, tc.err)
 			assert.Equal(t, tc.expected, string(actual))
+		})
+	}
+}
+
+func TestHeadersAppendBinary(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     encoding.BinaryAppender
+		expected string
+		err      error
+	}{
+		{"ShouldAppendHeaders", Headers{{"a", "b"}}, "\xaa\x01a\x01b\x00\x00", nil},
+		{"ShouldAppendNoHeaders", Headers(nil), "\xaa\x00\x00", nil},
+		{"ShouldNotAppendInvalidHeaders", Headers{{"a", "b"}, {"c", "d\n"}}, "", ErrInvalidValue},
+		{"ShouldAppendNames", Names{"a", "bc"}, "\xaa\x01a\x02bc\x00", nil},
+		{"ShouldAppendNoNames", Names(nil), "\xaa\x00", nil},
+		{"ShouldNotAppendInvalidNames", Names{"a", "b c"}, "", ErrInvalidName},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			actual, err := tc.have.AppendBinary([]byte{0xaa})
+
+			require.ErrorIs(t, err, tc.err)
+			assert.Equal(t, tc.expected, string(actual))
+		})
+	}
+}
+
+func TestHeadersUnmarshalBinary(t *testing.T) {
+	before := Headers{{"before", "1"}}
+
+	testCases := []struct {
+		name     string
+		have     string
+		expected Headers
+		err      error
+	}{
+		{"ShouldReplaceHeaders", "\x01a\x01b\x00\x00", Headers{{"a", "b"}}, nil},
+		{"ShouldReplaceWithNone", "\x00\x00", nil, nil},
+		{"ShouldReplaceWithTruncated", "\x01a\x01b", Headers{{"a", "b"}}, ErrTruncated},
+		{"ShouldKeepHeadersWhenMalformed", "\x01a\x01b\x00\x01c", before, ErrMalformed},
+		{"ShouldKeepHeadersWhenCutShort", "\x01a\x05b", before, ErrMalformed},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			actual := slices.Clone(before)
+
+			require.ErrorIs(t, actual.UnmarshalBinary([]byte(tc.have)), tc.err)
+			assert.Equal(t, tc.expected, actual)
+
+			parsed, err := Parse([]byte(tc.have))
+
+			require.ErrorIs(t, err, tc.err)
+
+			if tc.err == nil || tc.err == ErrTruncated {
+				assert.Equal(t, tc.expected, parsed)
+			} else {
+				assert.Nil(t, parsed)
+			}
+		})
+	}
+}
+
+func TestHeadersAll(t *testing.T) {
+	have := Headers{{"cookie", "a=1"}, {"Cookie", "b=2"}, {"host", "example.com"}}
+
+	testCases := []struct {
+		name     string
+		have     int
+		expected []Header
+	}{
+		{"ShouldYieldAllInOrder", 3, have},
+		{"ShouldStopWhenAsked", 2, have[:2]},
+		{"ShouldStopAtFirst", 1, have[:1]},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var actual []Header
+
+			for name, value := range have.All() {
+				if actual = append(actual, Header{name, value}); len(actual) == tc.have {
+					break
+				}
+			}
+
+			assert.Equal(t, tc.expected, actual)
 		})
 	}
 }
@@ -182,7 +273,7 @@ func FuzzParse(f *testing.F) {
 			return
 		}
 
-		encoded, err := have.Bytes()
+		encoded, err := have.MarshalBinary()
 		if err != nil {
 			return
 		}

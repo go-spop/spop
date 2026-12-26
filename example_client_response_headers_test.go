@@ -139,7 +139,7 @@ func Example_clientResponseHeaders() {
 		return
 	}
 
-	data, err := headers.Headers{{Name: "Cookie", Value: "session=expired"}}.Bytes()
+	data, err := headers.Headers{{Name: "Cookie", Value: "session=expired"}}.MarshalBinary()
 	if err != nil {
 		fmt.Println(err)
 
@@ -224,7 +224,7 @@ func setResponseHeaders(_ context.Context, req *spop.Request) error {
 		response.Add("Set-Cookie", "session=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax")
 	}
 
-	encoded, err := response.Bytes()
+	encoded, err := response.MarshalBinary()
 	if err != nil {
 		return err
 	}

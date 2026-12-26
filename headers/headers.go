@@ -5,7 +5,9 @@
 package headers
 
 import (
+	"encoding"
 	"fmt"
+	"iter"
 	"net/http"
 	"slices"
 	"strings"
@@ -23,6 +25,11 @@ type Header struct {
 // compared without regard to case. HAProxy sends them in lower case.
 type Headers []Header
 
+// Names is a list of the names of header fields, which is what del-headers-bin of
+// HAProxy takes. With "-m beg" and the other methods of matching, they are the
+// parts to look for.
+type Names []string
+
 // Parse decodes the value of req.hdrs_bin or res.hdrs_bin.
 //
 // It returns ErrTruncated if the end of the list is missing, together with the
@@ -34,15 +41,25 @@ type Headers []Header
 func Parse(data []byte) (Headers, error) {
 	var headers Headers
 
+	err := headers.UnmarshalBinary(data)
+
+	return headers, err
+}
+
+// UnmarshalBinary replaces the headers with those of data, as Parse does. It leaves
+// them as they are if it returns another error than ErrTruncated.
+func (h *Headers) UnmarshalBinary(data []byte) error {
+	var headers Headers
+
 	for len(data) > 0 {
 		name, rest, err := parseString(data)
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		value, rest, err := parseString(rest)
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		data = rest
@@ -54,13 +71,17 @@ func Parse(data []byte) (Headers, error) {
 		}
 
 		if value != "" || len(data) > 0 {
-			return nil, ErrMalformed
+			return ErrMalformed
 		}
 
-		return headers, nil
+		*h = headers
+
+		return nil
 	}
 
-	return headers, ErrTruncated
+	*h = headers
+
+	return ErrTruncated
 }
 
 // FromHTTP returns the headers of h, sorted by name.
@@ -93,6 +114,17 @@ func (h Headers) HTTP() http.Header {
 	}
 
 	return header
+}
+
+// All returns the name and the value of each header, in the order of the message.
+func (h Headers) All() iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		for _, field := range h {
+			if !yield(field.Name, field.Value) {
+				return
+			}
+		}
+	}
 }
 
 // Get returns the value of the first header called name, or an empty string.
@@ -138,24 +170,28 @@ func (h *Headers) Del(name string) {
 	*h = slices.DeleteFunc(*h, func(field Header) bool { return sameName(field.Name, name) })
 }
 
-// Bytes encodes the list for set-headers-bin and add-headers-bin of HAProxy.
+// MarshalBinary encodes the list for set-headers-bin and add-headers-bin of HAProxy.
 //
 // With set-headers-bin only the last of several headers with the same name is
 // left, since each of them replaces those before it. Use add-headers-bin for
 // Set-Cookie.
 //
 // WARNING: HAProxy doesn't check these headers, and its manual warns that invalid
-// ones can lead to request smuggling. Bytes therefore returns ErrInvalidName or
-// ErrInvalidValue instead of encoding one. It can't tell whether a valid header is
-// a wise one, such as Host.
+// ones can lead to request smuggling. MarshalBinary therefore returns ErrInvalidName
+// or ErrInvalidValue instead of encoding one. It can't tell whether a valid header
+// is a wise one, such as Host.
 //
 // HAProxy leaves out Connection, Content-Length, Expect, Keep-Alive,
 // Proxy-Authenticate, Proxy-Authorization, Proxy-Connection, Trailer,
 // Transfer-Encoding and Upgrade without an error. Of these, set-header can change
 // those that are for authentication.
-func (h Headers) Bytes() ([]byte, error) {
-	var buf []byte
+func (h Headers) MarshalBinary() ([]byte, error) {
+	return h.AppendBinary(nil)
+}
 
+// AppendBinary appends to buf what MarshalBinary returns. It returns nil with an
+// error.
+func (h Headers) AppendBinary(buf []byte) ([]byte, error) {
 	for _, field := range h {
 		if !ValidName(field.Name) {
 			return nil, fmt.Errorf("%w: %q", ErrInvalidName, field.Name)
@@ -173,13 +209,17 @@ func (h Headers) Bytes() ([]byte, error) {
 	return append(buf, 0x00, 0x00), nil
 }
 
-// NamesBytes encodes names for del-headers-bin of HAProxy, which takes a list
-// without values that ends with one empty string. With "-m beg" and the other
-// methods of matching, names are the parts to look for.
-func NamesBytes(names ...string) ([]byte, error) {
-	var buf []byte
+// MarshalBinary encodes the names for del-headers-bin of HAProxy, which takes a list
+// without values that ends with one empty string. It returns ErrInvalidName
+// instead of encoding a name that can't be one.
+func (n Names) MarshalBinary() ([]byte, error) {
+	return n.AppendBinary(nil)
+}
 
-	for _, name := range names {
+// AppendBinary appends to buf what MarshalBinary returns. It returns nil with an
+// error.
+func (n Names) AppendBinary(buf []byte) ([]byte, error) {
+	for _, name := range n {
 		if !ValidName(name) {
 			return nil, fmt.Errorf("%w: %q", ErrInvalidName, name)
 		}
@@ -210,7 +250,7 @@ func ValidName(name string) bool {
 // section 5.5: it has no control characters other than tabs, in particular no line
 // breaks, and no space around it.
 //
-// Bytes checks this. In a variable that is put in a header with set-header, HAProxy
+// MarshalBinary checks this. In a variable that is put in a header with set-header, HAProxy
 // encodes line breaks as %0D and %0A if the rule has %[var(...)], so they can't add
 // headers there, but the value is not what the agent meant.
 func ValidValue(value string) bool {
@@ -264,3 +304,11 @@ func parseString(data []byte) (s string, rest []byte, err error) {
 
 	return string(data[:size]), data[size:], nil
 }
+
+var (
+	_ encoding.BinaryMarshaler   = Headers(nil)
+	_ encoding.BinaryAppender    = Headers(nil)
+	_ encoding.BinaryUnmarshaler = (*Headers)(nil)
+	_ encoding.BinaryMarshaler   = Names(nil)
+	_ encoding.BinaryAppender    = Names(nil)
+)
