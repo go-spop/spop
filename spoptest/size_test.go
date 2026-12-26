@@ -25,7 +25,7 @@ func TestClientMaxFrameSize(t *testing.T) {
 		agreed   any
 		argument int
 		ack      int
-		init     error
+		hello    error
 		expected error
 	}{
 		{"ShouldSendUpToMaximum", nil, uint32(300), 282, 0, nil, nil},
@@ -82,14 +82,14 @@ func TestClientMaxFrameSize(t *testing.T) {
 			}()
 
 			c := NewClient(conn, tc.options...)
-			require.ErrorIs(t, c.Init(), tc.init)
+			require.ErrorIs(t, c.Hello(), tc.hello)
 
-			if tc.init != nil {
+			if tc.hello != nil {
 				return
 			}
 
 			messages := spop.NewMessages()
-			messages.Add("echo").KV.Add("v", strings.Repeat("a", tc.argument))
+			messages.Add("echo").Args.Add("v", strings.Repeat("a", tc.argument))
 
 			_, err := c.Send(1, 1, messages)
 			assert.ErrorIs(t, err, tc.expected)

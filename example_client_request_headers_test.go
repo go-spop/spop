@@ -6,6 +6,7 @@ package spop_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 
@@ -128,7 +129,7 @@ func Example_clientRequestHeaders() {
 
 	// This takes the place of HAProxy.
 	haproxy := spoptest.NewClient(conn)
-	if err := haproxy.Init(); err != nil {
+	if err := haproxy.Hello(); err != nil {
 		fmt.Println(err)
 
 		return
@@ -148,9 +149,9 @@ func Example_clientRequestHeaders() {
 
 		messages := spop.NewMessages()
 		check := messages.Add("check-request")
-		check.KV.Add("host", "app.example.com")
-		check.KV.Add("path", "/")
-		check.KV.Add("headers", data)
+		check.Args.Add("host", "app.example.com")
+		check.Args.Add("path", "/")
+		check.Args.Add("headers", data)
 
 		actions, err := haproxy.Send(1, 1, messages)
 		if err != nil {
@@ -171,14 +172,14 @@ func Example_clientRequestHeaders() {
 // readClientHeaders sets txn.auth.allow if the request has the token of someone who
 // can use this host. In any other case it sets nothing, and HAProxy denies the request.
 func readClientHeaders(_ context.Context, req *spop.Request) error {
-	m, err := req.Messages.GetByName("check-request")
-	if err != nil {
-		return err
+	m, ok := req.Messages.Get("check-request")
+	if !ok {
+		return errors.New("no check-request message")
 	}
 
-	host, _ := m.KV.GetAs[string]("host")
+	host, _ := m.Args.GetAs[string]("host")
 
-	data, err := m.KV.GetAs[[]byte]("headers")
+	data, err := m.Args.GetAs[[]byte]("headers")
 	if err != nil {
 		return err
 	}

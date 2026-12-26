@@ -6,6 +6,7 @@ package spoptest
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -35,12 +36,12 @@ func TestClientSend(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			conn := connect(t, func(_ context.Context, req *spop.Request) error {
-				m, err := req.Messages.GetByName("auth")
-				if !assert.NoError(t, err) {
-					return err
+				m, ok := req.Messages.Get("auth")
+				if !assert.True(t, ok) {
+					return errors.New("no auth message")
 				}
 
-				cookie, _ := m.KV.Get("cookie")
+				cookie, _ := m.Args.Get("cookie")
 				assert.Equal(t, "session=1", cookie)
 
 				req.Actions = append(req.Actions, spop.NewSetVar(spop.ScopeTransaction, "user", tc.have))
@@ -50,17 +51,17 @@ func TestClientSend(t *testing.T) {
 			})
 
 			c := NewClient(conn)
-			require.NoError(t, c.Init())
+			require.NoError(t, c.Hello())
 
 			messages := spop.NewMessages()
-			messages.Add("auth").KV.Add("cookie", "session=1")
+			messages.Add("auth").Args.Add("cookie", "session=1")
 
 			actual, err := c.Send(542, 3, messages)
 
 			assert.Equal(t, tc.expected, actual)
 
 			require.NoError(t, err)
-			require.NoError(t, c.Stop())
+			require.NoError(t, c.Disconnect())
 		})
 	}
 }
@@ -75,13 +76,13 @@ func TestClientSendTakesNilForNoMessages(t *testing.T) {
 	})
 
 	c := NewClient(conn)
-	require.NoError(t, c.Init())
+	require.NoError(t, c.Hello())
 
 	actual, err := c.Send(1, 1, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, spop.Actions{spop.NewSetVar(spop.ScopeTransaction, "seen", true)}, actual)
-	require.NoError(t, c.Stop())
+	require.NoError(t, c.Disconnect())
 }
 
 func TestClientSendReportsAnAgentDisconnect(t *testing.T) {

@@ -6,6 +6,7 @@ package spop_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -120,7 +121,7 @@ func Example_serverRequestHeaders() {
 
 	// This takes the place of HAProxy.
 	haproxy := spoptest.NewClient(conn)
-	if err := haproxy.Init(); err != nil {
+	if err := haproxy.Hello(); err != nil {
 		fmt.Println(err)
 
 		return
@@ -135,9 +136,9 @@ func Example_serverRequestHeaders() {
 
 	messages := spop.NewMessages()
 	check := messages.Add("check-request")
-	check.KV.Add("host", "app.example.com")
-	check.KV.Add("path", "/")
-	check.KV.Add("headers", data)
+	check.Args.Add("host", "app.example.com")
+	check.Args.Add("path", "/")
+	check.Args.Add("headers", data)
 
 	actions, err := haproxy.Send(1, 1, messages)
 	if err != nil {
@@ -173,12 +174,12 @@ func Example_serverRequestHeaders() {
 // setRequestHeaders sets txn.auth.allow, and the headers for the backend in
 // txn.auth.request_headers and txn.auth.request_remove.
 func setRequestHeaders(_ context.Context, req *spop.Request) error {
-	m, err := req.Messages.GetByName("check-request")
-	if err != nil {
-		return err
+	m, ok := req.Messages.Get("check-request")
+	if !ok {
+		return errors.New("no check-request message")
 	}
 
-	data, err := m.KV.GetAs[[]byte]("headers")
+	data, err := m.Args.GetAs[[]byte]("headers")
 	if err != nil {
 		return err
 	}

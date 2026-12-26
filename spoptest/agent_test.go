@@ -22,9 +22,9 @@ import (
 func TestClientWithAgent(t *testing.T) {
 	c := NewClient(connect(t, noop))
 
-	require.NoError(t, c.Init())
+	require.NoError(t, c.Hello())
 	require.NoError(t, c.Notify())
-	require.NoError(t, c.Stop())
+	require.NoError(t, c.Disconnect())
 }
 
 func TestClientWithAgentConcurrent(t *testing.T) {
@@ -32,17 +32,17 @@ func TestClientWithAgentConcurrent(t *testing.T) {
 
 	var wg sync.WaitGroup
 
-	loop := func(c Client) {
+	loop := func(c *Client) {
 		defer wg.Done()
 
-		if !assert.NoError(t, c.Init()) {
+		if !assert.NoError(t, c.Hello()) {
 			return
 		}
 
 		for {
 			select {
 			case <-stop:
-				assert.NoError(t, c.Stop())
+				assert.NoError(t, c.Disconnect())
 
 				return
 			default:
@@ -67,7 +67,7 @@ func TestClientWithAgentConcurrent(t *testing.T) {
 func BenchmarkClientWithAgent(b *testing.B) {
 	c := NewClient(connect(b, noop))
 
-	require.NoError(b, c.Init())
+	require.NoError(b, c.Hello())
 
 	for b.Loop() {
 		if err := c.Notify(); err != nil {
@@ -75,7 +75,7 @@ func BenchmarkClientWithAgent(b *testing.B) {
 		}
 	}
 
-	require.NoError(b, c.Stop())
+	require.NoError(b, c.Disconnect())
 }
 
 func noop(context.Context, *spop.Request) error { return nil }

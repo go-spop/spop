@@ -5,6 +5,8 @@
 
 package spop
 
+import "iter"
+
 // Messages is the LIST-OF-MESSAGES of a NOTIFY frame.
 type Messages []*Message
 
@@ -32,24 +34,26 @@ func (m *Messages) Add(name string) *Message {
 	return message
 }
 
-// GetByName returns the first message called name, or ErrMessageNotFound.
-func (m *Messages) GetByName(name string) (*Message, error) {
+// Get returns the first message called name, and whether there is one.
+func (m *Messages) Get(name string) (*Message, bool) {
 	for _, mes := range *m {
 		if mes.Name == name {
-			return mes, nil
+			return mes, true
 		}
 	}
 
-	return nil, ErrMessageNotFound
+	return nil, false
 }
 
-// GetByIndex returns the message at idx, or ErrMessageNotFound.
-func (m *Messages) GetByIndex(idx int) (*Message, error) {
-	if idx < 0 || idx >= len(*m) {
-		return nil, ErrMessageNotFound
+// All returns an iterator over the messages, in the order of the frame.
+func (m *Messages) All() iter.Seq[*Message] {
+	return func(yield func(*Message) bool) {
+		for _, mes := range *m {
+			if !yield(mes) {
+				return
+			}
+		}
 	}
-
-	return (*m)[idx], nil
 }
 
 // Len returns the number of messages.

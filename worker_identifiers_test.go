@@ -7,6 +7,7 @@ package spop
 import (
 	"bufio"
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -64,16 +65,16 @@ func TestWorkerKeepsMessagesWhenTheNextFrameIsRead(t *testing.T) {
 	seen := make(chan []byte, 2)
 
 	conn := startWorkerWith(t, func(_ context.Context, req *Request) error {
-		m, err := req.Messages.GetByName("check")
-		if err != nil {
-			return err
+		m, ok := req.Messages.Get("check")
+		if !ok {
+			return errors.New("no check message")
 		}
 
 		entered <- struct{}{}
 
 		<-release
 
-		data, err := m.KV.GetAs[[]byte]("data")
+		data, err := m.Args.GetAs[[]byte]("data")
 		seen <- data
 
 		return err
@@ -86,7 +87,7 @@ func TestWorkerKeepsMessagesWhenTheNextFrameIsRead(t *testing.T) {
 
 	for i, data := range []string{"first", "other"} {
 		messages := NewMessages()
-		messages.Add("check").KV.Add("data", []byte(data))
+		messages.Add("check").Args.Add("data", []byte(data))
 
 		notify := frame.NewFrame()
 		notify.Type = frame.TypeNotify

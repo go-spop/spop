@@ -40,7 +40,7 @@ func (m *Messages) UnmarshalBinary(buf []byte) error {
 		nbArgs := int(buf[0])
 		buf = buf[1:]
 
-		n, err := message.KV.unmarshalNB(buf, nbArgs)
+		n, err := message.Args.unmarshalNB(buf, nbArgs)
 		if err != nil {
 			releaseMessage(message)
 			return err

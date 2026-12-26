@@ -42,7 +42,7 @@ func TestOptions(t *testing.T) {
 			go func() {
 				defer close(done)
 
-				assert.Error(t, c.Init())
+				assert.Error(t, c.Hello())
 			}()
 
 			f := frame.NewFrame()
@@ -52,8 +52,8 @@ func TestOptions(t *testing.T) {
 			require.NoError(t, err)
 
 			actual := map[string]any{}
-			for _, item := range list.Data() {
-				actual[item.Name] = item.Value
+			for name, value := range list.All() {
+				actual[name] = value
 			}
 
 			assert.Equal(t, tc.expected, actual)

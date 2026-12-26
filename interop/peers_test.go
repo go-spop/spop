@@ -47,12 +47,12 @@ func TestPeers(t *testing.T) {
 	}
 
 	testCases := []struct {
-		name     string
-		have     []spoptest.Option
-		refused  map[string]refusal
-		expected map[string]any
-		messages spop.Actions
-		stop     error
+		name       string
+		have       []spoptest.Option
+		refused    map[string]refusal
+		expected   map[string]any
+		messages   spop.Actions
+		disconnect error
 	}{
 		{
 			name:     "negasus",
@@ -80,8 +80,8 @@ func TestPeers(t *testing.T) {
 			},
 			// The library reads on after the last argument of a message, and takes the
 			// name of the next message for one more.
-			messages: spop.Actions{both[0], spop.NewSetVar(spop.ScopeTransaction, "echo", false), both[1]},
-			stop:     errNoAnswer,
+			messages:   spop.Actions{both[0], spop.NewSetVar(spop.ScopeTransaction, "echo", false), both[1]},
+			disconnect: errNoAnswer,
 		},
 		{
 			name: "rust",
@@ -99,14 +99,14 @@ func TestPeers(t *testing.T) {
 			for name, refused := range tc.refused {
 				t.Run("ShouldNotStartWithout/"+name, func(t *testing.T) {
 					c, _ := dialPeer(t, address, refused.options...)
-					assert.ErrorIs(t, c.Init(), refused.err)
+					assert.ErrorIs(t, c.Hello(), refused.err)
 				})
 			}
 
 			t.Run("ShouldAnswerHealthCheck", func(t *testing.T) {
 				options := append([]spoptest.Option{spoptest.WithHealthcheck()}, tc.have...)
 				c, conn := dialPeer(t, address, options...)
-				require.NoError(t, c.Init())
+				require.NoError(t, c.Hello())
 
 				_, err := io.ReadAll(conn)
 				assert.NoError(t, err)
@@ -115,10 +115,10 @@ func TestPeers(t *testing.T) {
 			for name, have := range values {
 				t.Run("ShouldReturnValue/"+name, func(t *testing.T) {
 					c, _ := dialPeer(t, address, tc.have...)
-					require.NoError(t, c.Init())
+					require.NoError(t, c.Hello())
 
 					messages := spop.NewMessages()
-					messages.Add("echo").KV.Add("v", have)
+					messages.Add("echo").Args.Add("v", have)
 
 					actions, err := c.Send(7, 3, messages)
 
@@ -140,11 +140,11 @@ func TestPeers(t *testing.T) {
 
 			t.Run("ShouldAnswerMessagesOfOneName", func(t *testing.T) {
 				c, _ := dialPeer(t, address, tc.have...)
-				require.NoError(t, c.Init())
+				require.NoError(t, c.Hello())
 
 				messages := spop.NewMessages()
-				messages.Add("echo").KV.Add("a", "1")
-				messages.Add("echo").KV.Add("b", "2")
+				messages.Add("echo").Args.Add("a", "1")
+				messages.Add("echo").Args.Add("b", "2")
 
 				actions, err := c.Send(1, 1, messages)
 				require.NoError(t, err)
@@ -153,8 +153,8 @@ func TestPeers(t *testing.T) {
 
 			t.Run("ShouldDisconnect", func(t *testing.T) {
 				c, _ := dialPeer(t, address, tc.have...)
-				require.NoError(t, c.Init())
-				assert.ErrorIs(t, c.Stop(), tc.stop)
+				require.NoError(t, c.Hello())
+				assert.ErrorIs(t, c.Disconnect(), tc.disconnect)
 			})
 		})
 	}
@@ -202,7 +202,7 @@ func startPeer(t *testing.T, directory, name string) string {
 	return address
 }
 
-func dialPeer(t *testing.T, address string, options ...spoptest.Option) (spoptest.Client, net.Conn) {
+func dialPeer(t *testing.T, address string, options ...spoptest.Option) (*spoptest.Client, net.Conn) {
 	t.Helper()
 
 	conn, err := net.Dial("tcp", address)

@@ -23,23 +23,21 @@ func TestDecode(t *testing.T) {
 	require.NoError(t, actual.UnmarshalBinary(have))
 	require.Equal(t, 2, actual.Len())
 
-	m, err := actual.GetByIndex(0)
-	require.NoError(t, err)
+	m := (*actual)[0]
 	assert.Equal(t, "Foo", m.Name)
 
-	v, ok := m.KV.Get("Bar")
+	v, ok := m.Args.Get("Bar")
 	assert.True(t, ok)
 	assert.Equal(t, []byte{0x10, 0x20, 0x30}, v)
 
-	v, ok = m.KV.Get("Vals")
+	v, ok = m.Args.Get("Vals")
 	assert.True(t, ok)
 	assert.Equal(t, "Baz", v)
 
-	m, err = actual.GetByIndex(1)
-	require.NoError(t, err)
+	m = (*actual)[1]
 	assert.Equal(t, "UI", m.Name)
 
-	v, ok = m.KV.Get("Fee")
+	v, ok = m.Args.Get("Fee")
 	assert.True(t, ok)
 	assert.Equal(t, int32(10), v)
 }

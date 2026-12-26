@@ -108,7 +108,7 @@ func TestResponseError(t *testing.T) {
 
 	forEachVersion(t, func(t *testing.T, version string) {
 		s := startAgent(t, func(_ context.Context, req *spop.Request) error {
-			if _, err := req.Messages.GetByName("check-response"); err == nil {
+			if _, ok := req.Messages.Get("check-response"); ok {
 				req.Actions = append(req.Actions, spop.NewSetVar(spop.ScopeTransaction, "echo", struct{}{}))
 
 				return nil
@@ -239,7 +239,7 @@ func TestValuesFromAgent(t *testing.T) {
 		s := startAgent(t, func(_ context.Context, req *spop.Request) error {
 			req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
 
-			if _, err := req.Messages.GetByName("check-request"); err == nil {
+			if _, ok := req.Messages.Get("check-request"); ok {
 				req.Actions.SetVar(spop.ScopeTransaction, "echo", "before")
 				req.Actions = append(req.Actions, spop.NewSetVar(spop.ScopeTransaction, "echo", <-values))
 			}
@@ -266,14 +266,14 @@ func TestValuesFromHAProxy(t *testing.T) {
 		var actual map[string]any
 
 		s := startAgent(t, func(_ context.Context, req *spop.Request) error {
-			m, err := req.Messages.GetByName("check-request")
-			if err != nil {
+			m, ok := req.Messages.Get("check-request")
+			if !ok {
 				return nil
 			}
 
 			actual = map[string]any{}
-			for _, item := range m.KV.Data() {
-				actual[item.Name] = item.Value
+			for name, value := range m.Args.All() {
+				actual[name] = value
 			}
 
 			req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
@@ -353,7 +353,7 @@ func TestHeadersBinary(t *testing.T) {
 		values := make(chan variable, 1)
 
 		s := startAgent(t, func(_ context.Context, req *spop.Request) error {
-			if _, err := req.Messages.GetByName("check-request"); err != nil {
+			if _, ok := req.Messages.Get("check-request"); !ok {
 				return nil
 			}
 
@@ -532,14 +532,14 @@ func answer(t *testing.T) func(context.Context, *spop.Request) error {
 // has got to the handler, so that a test knows that the request is under way.
 func answerCounting(t *testing.T, waiting *atomic.Int32) func(context.Context, *spop.Request) error {
 	return func(ctx context.Context, req *spop.Request) error {
-		m, err := req.Messages.GetByName("check-request")
-		if err != nil {
+		m, ok := req.Messages.Get("check-request")
+		if !ok {
 			return nil
 		}
 
 		req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
 
-		switch parseHeaders(t, m.KV).Get("X-Test") {
+		switch parseHeaders(t, m.Args).Get("X-Test") {
 		case "slow":
 			select {
 			case <-ctx.Done():

@@ -27,15 +27,15 @@ func TestKVGetAs(t *testing.T) {
 func TestKVGetAsErrors(t *testing.T) {
 	testCases := []struct {
 		name     string
-		have     []Item
+		have     []kvEntry
 		expected error
 		message  string
 	}{
 		{"ShouldErrWithoutItem", nil, ErrNotFound, `item not found: "path"`},
-		{"ShouldErrWithOtherName", []Item{{"Path", "/"}}, ErrNotFound, `item not found: "path"`},
-		{"ShouldErrWithNull", []Item{{"path", nil}}, ErrType, `item has another type: "path" is <nil>, not string`},
-		{"ShouldErrWithBinary", []Item{{"path", []byte("/")}}, ErrType, `item has another type: "path" is []uint8, not string`},
-		{"ShouldErrWhenOnlySecondHasType", []Item{{"path", true}, {"path", "/"}}, ErrType, `item has another type: "path" is bool, not string`},
+		{"ShouldErrWithOtherName", []kvEntry{{"Path", "/"}}, ErrNotFound, `item not found: "path"`},
+		{"ShouldErrWithNull", []kvEntry{{"path", nil}}, ErrType, `item has another type: "path" is <nil>, not string`},
+		{"ShouldErrWithBinary", []kvEntry{{"path", []byte("/")}}, ErrType, `item has another type: "path" is []uint8, not string`},
+		{"ShouldErrWhenOnlySecondHasType", []kvEntry{{"path", true}, {"path", "/"}}, ErrType, `item has another type: "path" is bool, not string`},
 	}
 
 	for _, tc := range testCases {
