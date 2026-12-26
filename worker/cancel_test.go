@@ -20,10 +20,12 @@ func TestWorkerCancelsHandlersWhenTheConnectionGoes(t *testing.T) {
 	entered := make(chan struct{})
 	stopped := make(chan struct{})
 
-	conn := startWorkerWith(t, func(ctx context.Context, _ *request.Request) {
+	conn := startWorkerWith(t, func(ctx context.Context, _ *request.Request) error {
 		close(entered)
 		<-ctx.Done()
 		close(stopped)
+
+		return nil
 	})
 
 	reader := bufio.NewReader(conn)

@@ -25,10 +25,12 @@ func TestWorkerDrainFinishesInFlightWorkThenSaysGoodbye(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})
 
-	client, conn, done := startWorkerDraining(t, func(_ context.Context, r *request.Request) {
+	client, conn, done := startWorkerDraining(t, func(_ context.Context, r *request.Request) error {
 		close(entered)
 		<-release
 		r.Actions.SetVar(action.ScopeSession, "answer", "42")
+
+		return nil
 	})
 
 	reader := completeDefaultHandshake(t, client)
@@ -66,7 +68,7 @@ func TestWorkerDrainFinishesInFlightWorkThenSaysGoodbye(t *testing.T) {
 }
 
 func TestWorkerDrainOnAQuietConnectionSaysGoodbye(t *testing.T) {
-	client, conn, done := startWorkerDraining(t, func(context.Context, *request.Request) {})
+	client, conn, done := startWorkerDraining(t, func(context.Context, *request.Request) error { return nil })
 
 	reader := completeDefaultHandshake(t, client)
 
@@ -81,8 +83,10 @@ func TestWorkerDrainOnAQuietConnectionSaysGoodbye(t *testing.T) {
 func TestWorkerDrainDoesNotDispatchNewNotifies(t *testing.T) {
 	dispatched := make(chan struct{}, 1)
 
-	client, conn, done := startWorkerDraining(t, func(context.Context, *request.Request) {
+	client, conn, done := startWorkerDraining(t, func(context.Context, *request.Request) error {
 		dispatched <- struct{}{}
+
+		return nil
 	})
 
 	reader := completeDefaultHandshake(t, client)
@@ -109,7 +113,7 @@ func TestWorkerDrainDoesNotDispatchNewNotifies(t *testing.T) {
 	}
 }
 
-func startWorkerDraining(t *testing.T, handler func(context.Context, *request.Request)) (net.Conn, *transport.Conn, chan struct{}) {
+func startWorkerDraining(t *testing.T, handler func(context.Context, *request.Request) error) (net.Conn, *transport.Conn, chan struct{}) {
 	t.Helper()
 
 	return startWorkerLimited(t, 0, handler)

@@ -36,26 +36,26 @@ applies to 2.8.34, 3.0.33, 3.2.29, 3.3.20, 3.4.10 and 3.5.1.
 
 `option set-on-error` sets a variable when there is no usable answer. These were seen:
 
-| Code | Reason                                                         |
-| ---- | -------------------------------------------------------------- |
-| 1    | Timeout, also if the agent refused the handshake               |
-| 3    | The question is larger than `max-frame-size`                   |
-| 259  | The answer is larger than `max-frame-size`                     |
-| 355  | The answer has a value of a type that isn't supported          |
+| Code | Reason                                                                       |
+| ---- | ---------------------------------------------------------------------------- |
+| 1    | Timeout, also if the agent refused the handshake                             |
+| 3    | The question is larger than `max-frame-size`                                 |
+| 259  | The answer is larger than `max-frame-size`                                   |
+| 355  | The handler failed, or the answer has a value of a type that isn't supported |
 
-From 256, it is 256 plus the status code with which the agent disconnected: [SPOE Section 3.5](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1102).
+From 256, it is 256 plus a status code of [SPOE Section 3.5](https://github.com/haproxy/haproxy/blob/v3.4.0/doc/SPOE.txt#L1102).
 
-### Answers that are too big
+### Answers that fail
 
-The limit is 16380 bytes by default, for all actions together and the few bytes of the frame in front of them: its type, flags and identifiers. An answer that is larger can't be sent, so the agent has to disconnect, and
-**other requests that wait on that connection fail too**. Call `Request.Check` at the end of the handler, and use other actions if it returns
-an error:
+If the handler returns an error, or an answer can't be sent, **only that request fails**. The limit for an answer is 16380 bytes by default,
+for all actions together and the few bytes of the frame in front of them: its type, flags and identifiers. SPOP can't refuse a single
+request, so HAProxy gets an answer without the actions of the handler:
 
-```go
-if err := req.Check(); err != nil {
-	req.Actions.Reset() // Nothing is allowed, so this request is denied.
-}
-```
+- **The agent sets the variable for errors itself,** to 259 or 355. That only works if it has the same name as in the configuration, which
+  is `error` unless you use `agent.WithErrorVariable("other")`. `agent.WithErrorHandler` can add to it.
+- **HAProxy doesn't count it as an error.** It isn't in its log or its statistics, but in the log of the agent.
+
+Without this, the agent would have to disconnect, and all other requests that wait on that connection would fail too.
 
 ### Things to know
 

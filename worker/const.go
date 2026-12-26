@@ -9,10 +9,6 @@ import "strconv"
 const (
 	// The one capability of section 3.2.1 this agent takes part in.
 	capabilityPipelining = "pipelining"
-
-	// frameLengthPrefix is the 4-byte FRAME-LENGTH field, which the length it
-	// declares does not itself count.
-	frameLengthPrefix = 4
 )
 
 const (
@@ -36,6 +32,14 @@ const (
 	statusCodeFragmentation  uint32 = 10
 	statusCodeUnknown        uint32 = 99
 )
+
+// errorCodeAgent is what HAProxy adds to the status code of an agent for the variable of
+// "option set-on-error" (SPOE section 2.2).
+const errorCodeAgent int64 = 256
+
+// DefaultErrorVariable is the name in the example of "option set-on-error" (SPOE section
+// 2.2).
+const DefaultErrorVariable = "error"
 
 const (
 	// The SPOP version this agent speaks, in section 3.2.5's "Major.Minor" form.

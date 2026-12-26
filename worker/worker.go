@@ -7,6 +7,7 @@ package worker
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -46,7 +47,17 @@ type Timeouts struct {
 
 // Config is everything a worker needs beyond its connection.
 type Config struct {
-	Handler  func(context.Context, *request.Request)
+	Handler request.Handler
+
+	// ErrorVariable is the variable of the transaction that is set if a request
+	// fails. Empty means DefaultErrorVariable, as HAProxy would take an answer without
+	// it for a success. If the answer that sets it doesn't fit in a frame, a request
+	// that fails closes the connection.
+	ErrorVariable string
+
+	// ErrorHandler adds to the answer of a request that failed. Nil adds nothing.
+	ErrorHandler request.ErrorHandler
+
 	Logger   logger.Logger
 	Timeouts Timeouts
 
@@ -75,13 +86,15 @@ func Handle(conn *transport.Conn, cfg Config) {
 	ctx, cancel := context.WithCancel(base)
 
 	w := &worker{
-		conn:     conn,
-		handler:  cfg.Handler,
-		logger:   cfg.Logger,
-		timeouts: cfg.Timeouts,
-		ctx:      ctx,
-		cancel:   cancel,
-		done:     cfg.Done,
+		conn:          conn,
+		handler:       cfg.Handler,
+		errorVariable: cmp.Or(cfg.ErrorVariable, DefaultErrorVariable),
+		errorHandler:  cfg.ErrorHandler,
+		logger:        cfg.Logger,
+		timeouts:      cfg.Timeouts,
+		ctx:           ctx,
+		cancel:        cancel,
+		done:          cfg.Done,
 	}
 
 	// Nil when unlimited. Built here rather than in the literal because a
@@ -97,10 +110,12 @@ func Handle(conn *transport.Conn, cfg Config) {
 }
 
 type worker struct {
-	conn     *transport.Conn
-	ready    bool
-	engineID string
-	handler  func(context.Context, *request.Request)
+	conn          *transport.Conn
+	ready         bool
+	engineID      string
+	handler       request.Handler
+	errorVariable string
+	errorHandler  request.ErrorHandler
 
 	// maxFrameSize is the value the AGENT-HELLO announced, negotiated during
 	// the HELLO handshake and written before the first NOTIFY goroutine starts.

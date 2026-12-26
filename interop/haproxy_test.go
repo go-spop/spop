@@ -257,14 +257,14 @@ type service struct {
 	conn *recordingListener
 }
 
-func startAgent(t *testing.T, handler func(context.Context, *request.Request)) *service {
+func startAgent(t *testing.T, handler func(context.Context, *request.Request) error, options ...agent.Option) *service {
 	t.Helper()
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 
 	s := &service{addr: listener.Addr().String(), log: &recorder{}, conn: &recordingListener{Listener: listener}}
-	s.Agent = agent.New(handler, s.log)
+	s.Agent = agent.New(handler, s.log, options...)
 
 	go func() { _ = s.Serve(s.conn) }()
 

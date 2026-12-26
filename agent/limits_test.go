@@ -112,11 +112,13 @@ func shutdownOnCleanup(t *testing.T, a *Agent) {
 	})
 }
 
-func blockingHandler(entered chan<- struct{}, release <-chan struct{}) func(context.Context, *request.Request) {
-	return func(context.Context, *request.Request) {
+func blockingHandler(entered chan<- struct{}, release <-chan struct{}) func(context.Context, *request.Request) error {
+	return func(context.Context, *request.Request) error {
 		entered <- struct{}{}
 
 		<-release
+
+		return nil
 	}
 }
 

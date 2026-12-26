@@ -71,27 +71,19 @@ func main() {
 	<-drained
 }
 
-// handle answers without any action if something is wrong. HAProxy then has no
-// txn.auth.allow, and denies the request.
-func handle(_ context.Context, req *request.Request) {
-	var err error
-
-	if m, missing := req.Messages.GetByName("check-request"); missing == nil {
-		err = checkRequest(req, m)
-	} else if m, missing := req.Messages.GetByName("check-response"); missing == nil {
-		err = checkResponse(req, m)
+// handle returns an error if something is wrong. The agent then sets txn.auth.error
+// instead of what is here. HAProxy has no txn.auth.allow, and denies the request.
+func handle(_ context.Context, req *request.Request) error {
+	if m, err := req.Messages.GetByName("check-request"); err == nil {
+		return checkRequest(req, m)
 	}
 
-	if err == nil {
-		// An answer that can't be sent would end the connection, and with it the other
-		// requests that wait for an answer on it.
-		err = req.Check()
-	}
-
+	m, err := req.Messages.GetByName("check-response")
 	if err != nil {
-		log.Print(err)
-		req.Actions.Reset()
+		return err
 	}
+
+	return checkResponse(req, m)
 }
 
 func checkRequest(req *request.Request, m *message.Message) error {

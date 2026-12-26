@@ -28,9 +28,11 @@ func TestAgentShutdownDrainsAnInFlightHandler(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})
 
-	a := New(func(context.Context, *request.Request) {
+	a := New(func(context.Context, *request.Request) error {
 		close(entered)
 		<-release
+
+		return nil
 	}, logger.NewNop())
 
 	addr, served := serveOnAnEphemeralPort(t, a)
@@ -81,10 +83,12 @@ func TestAgentShutdownCancelsHandlersWhenTheGracePeriodExpires(t *testing.T) {
 	entered := make(chan struct{})
 	cancelled := make(chan struct{})
 
-	a := New(func(ctx context.Context, _ *request.Request) {
+	a := New(func(ctx context.Context, _ *request.Request) error {
 		close(entered)
 		<-ctx.Done()
 		close(cancelled)
+
+		return nil
 	}, logger.NewNop())
 
 	addr, _ := serveOnAnEphemeralPort(t, a)
@@ -116,9 +120,11 @@ func TestAgentShutdownDoesNotWaitForAHandlerThatIgnoresItsContext(t *testing.T) 
 
 	t.Cleanup(func() { close(release) })
 
-	a := New(func(context.Context, *request.Request) {
+	a := New(func(context.Context, *request.Request) error {
 		close(entered)
 		<-release
+
+		return nil
 	}, logger.NewNop())
 
 	addr, _ := serveOnAnEphemeralPort(t, a)

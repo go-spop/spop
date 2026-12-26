@@ -46,19 +46,27 @@ if err != nil {
 	return err
 }
 
-a := agent.New(func(ctx context.Context, req *request.Request) {
+a := agent.New(func(ctx context.Context, req *request.Request) error {
 	m, err := req.Messages.GetByName("get-ip-reputation")
 	if err != nil {
-		return
+		return err
 	}
 
-	if ip, err := m.KV.GetAs[net.IP]("ip"); err == nil {
-		req.Actions.SetVar(action.ScopeSession, "ip_score", score(ip))
+	ip, err := m.KV.GetAs[net.IP]("ip")
+	if err != nil {
+		return err
 	}
+
+	req.Actions.SetVar(action.ScopeSession, "ip_score", score(ip))
+
+	return nil
 }, logger.NewDefaultLog())
 
 return a.Serve(listener)
 ```
+
+An error only affects the request it is for. The agent logs it, and sets the variable `error` instead of those of the
+function, as `option set-on-error error` of HAProxy does.
 
 `Shutdown` stops it without losing the questions that wait for an answer. See the
 [package documentation](https://pkg.go.dev/github.com/go-spop/spop/agent) for that, and for the limits and timeouts.

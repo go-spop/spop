@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/request"
 	"github.com/go-spop/spop/transport"
@@ -40,11 +39,13 @@ func TestWorkerIdleTimeout(t *testing.T) {
 				require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
 
 				go Handle(transport.NewConn(server), Config{
-					Handler: func(ctx context.Context, _ *request.Request) {
+					Handler: func(ctx context.Context, _ *request.Request) error {
 						select {
 						case <-ctx.Done():
 						case <-time.After(200 * time.Millisecond):
 						}
+
+						return nil
 					},
 					Logger:   &recordingLogger{},
 					Timeouts: Timeouts{Idle: 50 * time.Millisecond},
@@ -77,40 +78,41 @@ func TestWorkerIdleTimeout(t *testing.T) {
 }
 
 func TestWorkerDoesNotLogItsOwnClose(t *testing.T) {
-	conn, server := net.Pipe()
-	defer conn.Close()
+	synctest.Test(t, func(t *testing.T) {
+		conn, server := net.Pipe()
+		defer conn.Close()
 
-	require.NoError(t, conn.SetDeadline(time.Now().Add(5*time.Second)))
+		var log recordingLogger
 
-	var log recordingLogger
+		done := make(chan struct{})
 
-	done := make(chan struct{})
+		go func() {
+			defer close(done)
 
-	go func() {
-		defer close(done)
+			serving := transport.NewConn(server)
+			serving.SetWriteTimeout(50 * time.Millisecond)
 
-		Handle(transport.NewConn(server), Config{
-			Handler: func(_ context.Context, r *request.Request) {
-				r.Actions = append(r.Actions, action.NewSetVar(action.ScopeProcess, "answer", struct{}{}))
-			},
-			Logger: &log,
-		})
-	}()
+			Handle(serving, Config{
+				Handler: func(context.Context, *request.Request) error { return nil },
+				Logger:  &log,
+			})
+		}()
 
-	reader := bufio.NewReader(conn)
+		reader := bufio.NewReader(conn)
 
-	hello := haproxyHello(t)
-	defer frame.ReleaseFrame(hello)
+		hello := haproxyHello(t)
+		defer frame.ReleaseFrame(hello)
 
-	_, err := hello.Encode(conn)
-	require.NoError(t, err)
-	readAgentFrame(t, reader)
+		_, err := hello.Encode(conn)
+		require.NoError(t, err)
+		readAgentFrame(t, reader)
 
-	writeNotify(t, conn, 1, 1)
-	assert.Equal(t, frame.TypeAgentDisconnect, readAgentFrame(t, reader).frameType)
+		writeNotify(t, conn, 1, 1)
 
-	<-done
+		<-done
 
-	require.Len(t, log.lines, 1)
-	assert.Contains(t, log.lines[0], "ack frame write failed")
+		require.Len(t, log.lines, 2)
+		assert.Contains(t, log.lines[0], "ack frame write failed")
+		assert.Contains(t, log.lines[1], "AgentDisconnect")
+	})
 }

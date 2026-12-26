@@ -27,7 +27,7 @@ func TestWorker(t *testing.T) {
 		clientConn, server := net.Pipe()
 		spoe := client.NewClient(clientConn)
 		m := MockedHandler{
-			handleFunc: func(context.Context, *request.Request) {},
+			handleFunc: func(context.Context, *request.Request) error { return nil },
 			finishFunc: func() {},
 		}
 
@@ -56,7 +56,7 @@ func TestWorkerConcurrent(t *testing.T) {
 	spoe := client.NewClient(clientConn)
 	spoe2 := client.NewClient(clientConn2)
 	m := MockedHandler{
-		handleFunc: func(context.Context, *request.Request) {},
+		handleFunc: func(context.Context, *request.Request) error { return nil },
 		finishFunc: func() {},
 	}
 
@@ -113,7 +113,7 @@ func BenchmarkWorker(b *testing.B) {
 	clientConn, server := net.Pipe()
 	spoe := client.NewClient(clientConn)
 	m := MockedHandler{
-		handleFunc: func(context.Context, *request.Request) {},
+		handleFunc: func(context.Context, *request.Request) error { return nil },
 		finishFunc: func() {},
 	}
 
@@ -140,12 +140,12 @@ func BenchmarkWorker(b *testing.B) {
 }
 
 type MockedHandler struct {
-	handleFunc func(ctx context.Context, r *request.Request)
+	handleFunc func(ctx context.Context, r *request.Request) error
 	finishFunc func()
 }
 
-func (h *MockedHandler) Handle(ctx context.Context, r *request.Request) {
-	h.handleFunc(ctx, r)
+func (h *MockedHandler) Handle(ctx context.Context, r *request.Request) error {
+	return h.handleFunc(ctx, r)
 }
 
 func (h *MockedHandler) Finish() {

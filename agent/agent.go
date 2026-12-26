@@ -91,9 +91,34 @@ func WithMaxConnections(n int) Option {
 	return func(a *Agent) { a.maxConnections = n }
 }
 
+// WithErrorVariable sets the name of the variable that tells HAProxy that a request
+// failed, which is when the handler returned an error, or when its actions can't be sent.
+// It is set for the transaction, and is "error" by default.
+//
+// Use the name that "option set-on-error" of the spoe-agent has (SPOE section 2.2). The
+// rules for errors of HAProxy then apply to those of the agent too. The value is 259 if
+// the actions were too large for a frame, and 355 for anything else, which is what HAProxy
+// sets if an agent disconnects with these errors.
+//
+// Keep the name short. If the answer that sets it doesn't fit in a frame, nothing can be
+// sent for a request that failed, and the connection is closed as it was before.
+//
+// WARNING: To HAProxy this is an answer like any other. If its rules look for another
+// name, only one that denies what the agent hasn't allowed stops the request.
+func WithErrorVariable(name string) Option {
+	return func(a *Agent) { a.errorVariable = name }
+}
+
+// WithErrorHandler has handler add to the answer of a request that failed. The variable
+// for errors is always set. The handler can give it another value, but not unset it. If what it
+// adds can't be sent, the answer is that variable alone.
+func WithErrorHandler(handler request.ErrorHandler) Option {
+	return func(a *Agent) { a.errorHandler = handler }
+}
+
 // New returns an Agent that calls handler for every NOTIFY frame. The frame is
 // acknowledged when it returns, with the actions of the request.
-func New(handler func(context.Context, *request.Request), logger logger.Logger, opts ...Option) *Agent {
+func New(handler request.Handler, logger logger.Logger, opts ...Option) *Agent {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	agent := &Agent{
@@ -126,9 +151,11 @@ func New(handler func(context.Context, *request.Request), logger logger.Logger, 
 
 // Agent is an SPOA: it serves the connections of HAProxy.
 type Agent struct {
-	handler  func(context.Context, *request.Request)
-	logger   logger.Logger
-	timeouts worker.Timeouts
+	handler       request.Handler
+	errorVariable string
+	errorHandler  request.ErrorHandler
+	logger        logger.Logger
+	timeouts      worker.Timeouts
 
 	maxInFlight    int
 	maxConnections int
@@ -300,12 +327,14 @@ func (agent *Agent) Serve(listener net.Listener) error {
 			defer agent.forget(c)
 
 			worker.Handle(c, worker.Config{
-				Handler:     agent.handler,
-				Logger:      agent.logger,
-				Timeouts:    agent.timeouts,
-				MaxInFlight: agent.maxInFlight,
-				Done:        agent.done,
-				BaseContext: agent.ctx,
+				Handler:       agent.handler,
+				ErrorVariable: agent.errorVariable,
+				ErrorHandler:  agent.errorHandler,
+				Logger:        agent.logger,
+				Timeouts:      agent.timeouts,
+				MaxInFlight:   agent.maxInFlight,
+				Done:          agent.done,
+				BaseContext:   agent.ctx,
 			})
 		}()
 	}

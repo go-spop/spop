@@ -112,7 +112,7 @@ func newTestWorker(t *testing.T) *worker {
 
 	return &worker{
 		conn:    transport.NewConn(server),
-		handler: func(context.Context, *request.Request) {},
+		handler: func(context.Context, *request.Request) error { return nil },
 		logger:  logger.NewNop(),
 		ctx:     ctx,
 		cancel:  cancel,

@@ -9,7 +9,9 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 
+	"github.com/go-spop/spop/action"
 	"github.com/go-spop/spop/frame"
 	"github.com/go-spop/spop/request"
 )
@@ -39,18 +41,7 @@ func (w *worker) processNotifyFrame(f *frame.Frame) {
 	req.MaxFrameSize = w.frameLimit()
 	req.Messages = f.Messages
 
-	w.handler(w.ctx, req)
-
-	ackFrame := frame.AcquireFrame()
-	defer frame.ReleaseFrame(ackFrame)
-
-	ackFrame.Type = frame.TypeAgentAck
-	ackFrame.StreamID = f.StreamID
-	ackFrame.FrameID = f.FrameID
-	ackFrame.Actions = req.Actions
-
-	err := w.writeFrame(ackFrame)
-	if err != nil {
+	if err := w.answer(f, req); err != nil {
 		// Not a failure: the connection said goodbye while this handler was
 		// working, and holding the ACK back is what that goodbye promised. The
 		// teardown that sent it is already under way.
@@ -60,46 +51,105 @@ func (w *worker) processNotifyFrame(f *frame.Frame) {
 
 		w.logger.Errorf("ack frame write failed: %v", err)
 
-		// However it failed, this ACK is not arriving, and section 3.2.9 has
-		// the agent report an error rather than leave HAProxy waiting on a
-		// frame that is not coming. Closing is not only about the one ACK: a
-		// write that failed part way through has put a partial frame on the
-		// wire, and every frame after it would be read against the wrong
-		// offset. Reading on as if nothing had happened is the one thing this
-		// connection cannot do.
+		// A write that failed part way through has put a partial frame on the wire,
+		// and every frame after it would be read against the wrong offset. Reading on
+		// as if nothing had happened is the one thing this connection cannot do.
 		//
-		// The disconnect goes first, while the socket may still carry it. When
-		// the failure was the socket itself, that write fails in turn and is
-		// logged, which costs nothing: disconnectOnce means the peer is owed no
-		// second attempt.
-		switch {
-		// An ACK the handler made too large cannot be fragmented, so it cannot
-		// be sent at all.
-		case errors.Is(err, frame.ErrFrameTooBig):
-			w.disconnect(statusCodeFrameTooBig, err.Error())
-
-		// The frame never reached the wire: the handler produced actions this
-		// agent cannot encode. Section 3.5 has no code for an agent-side bug,
-		// so it is reported as the unknown error it is rather than as the I/O
-		// error it is not.
-		case errors.Is(err, errEncodeFrame):
-			w.disconnect(statusCodeUnknown, err.Error())
-
-		default:
-			w.disconnect(statusCodeIOError, err.Error())
-		}
-
+		// The disconnect goes first, while the socket may still carry it. When it
+		// can't, that write fails in turn and is logged, which costs nothing:
+		// disconnectOnce means the peer is owed no second attempt.
+		w.disconnect(statusCodeIOError, err.Error())
 		w.close()
 	}
 }
 
-// writeFrame writes an ACK, unless this connection has already said goodbye.
+// answer calls the handler, and sends its actions. If it fails, or if they can't be
+// sent, they are dropped. SPOP can't refuse a single NOTIFY, to disconnect would fail all
+// others that wait for an answer on this connection, and HAProxy takes an ACK without
+// actions for a success. So the answer is then the variable for errors, with what the
+// error handler adds if that can be sent too.
+func (w *worker) answer(f *frame.Frame, req *request.Request) error {
+	err := w.handler(w.ctx, req)
+	if err == nil {
+		if err = w.sendAck(f, req.Actions); !errors.Is(err, errUnsendable) {
+			return err
+		}
+	}
+
+	// The handler can have put something of the request in it, such as a line break.
+	w.logger.Errorf("request failed: %q", err.Error())
+	req.Actions.Reset()
+
+	failed := action.Actions{action.NewSetVar(action.ScopeTransaction, w.errorVariable, errorCode(err))}
+
+	if w.errorHandler != nil {
+		w.errorHandler(w.ctx, req, err)
+
+		// The variable goes first, so that the handler can give it another value, but
+		// not unset it.
+		req.Actions = slices.DeleteFunc(req.Actions, func(a action.Action) bool {
+			return a.Scope == action.ScopeTransaction && a.Name == w.errorVariable && (a.Type == action.TypeUnsetVar || a.Value == nil)
+		})
+
+		if err = w.sendAck(f, append(failed, req.Actions...)); !errors.Is(err, errUnsendable) {
+			return err
+		}
+
+		w.logger.Errorf("the answer of the error handler was dropped: %q", err.Error())
+	}
+
+	return w.sendAck(f, failed)
+}
+
+// errorCode returns what HAProxy sets the variable of "option set-on-error" to if an
+// agent disconnects because of err.
+func errorCode(err error) int64 {
+	if errors.Is(err, frame.ErrFrameTooBig) {
+		return errorCodeAgent + int64(statusCodeFrameTooBig)
+	}
+
+	return errorCodeAgent + int64(statusCodeUnknown)
+}
+
+// encodeAck returns the ACK for f with actions, or an error if they have a value
+// that SPOP has no type for, or are larger than what the connection agreed on.
+func (w *worker) encodeAck(f *frame.Frame, actions action.Actions) ([]byte, error) {
+	ack := frame.AcquireFrame()
+	defer frame.ReleaseFrame(ack)
+
+	ack.Type = frame.TypeAgentAck
+	ack.StreamID = f.StreamID
+	ack.FrameID = f.FrameID
+	ack.Actions = actions
+
+	var buf bytes.Buffer
+
+	if _, err := ack.Encode(&buf); err != nil {
+		return nil, err
+	}
+
+	if ack.Len > w.frameLimit() {
+		return nil, fmt.Errorf("%w: %d exceeds the %d byte maximum", frame.ErrFrameTooBig, ack.Len, w.frameLimit())
+	}
+
+	return buf.Bytes(), nil
+}
+
+// sendAck sends the ACK for f with actions, unless this connection has already said
+// goodbye. The error is errUnsendable if nothing was sent because of the actions.
 //
 // The lock spans the check and the write so the two cannot interleave with
 // sendAgentDisconnect, which takes the same lock: section 3.2.9 makes the
 // AGENT-DISCONNECT the last frame on the connection, and an ACK that passed an
-// unlocked check could still land behind it.
-func (w *worker) writeFrame(f *frame.Frame) error {
+// unlocked check could still land behind it. It is encoded in there as well, so that a
+// peer which reads slowly has one encoded ACK waiting for it, and not one for every
+// request.
+//
+// Every frame goes out on the connection it belongs to. Section 3.2.1's "async"
+// capability would have allowed an ACK to leave on a sibling of the same engine; this
+// agent does not advertise it, so an ACK whose own connection has gone is dropped
+// rather than rerouted.
+func (w *worker) sendAck(f *frame.Frame, actions action.Actions) error {
 	w.sendMu.Lock()
 	defer w.sendMu.Unlock()
 
@@ -107,24 +157,10 @@ func (w *worker) writeFrame(f *frame.Frame) error {
 		return errAfterDisconnect
 	}
 
-	buf := bytes.NewBuffer(make([]byte, 0))
-
-	n, err := f.Encode(buf)
+	ack, err := w.encodeAck(f, actions)
 	if err != nil {
-		return fmt.Errorf("%w: %w", errEncodeFrame, err)
+		return fmt.Errorf("%w: %w", errUnsendable, err)
 	}
 
-	// FRAME-LENGTH excludes its own 4 prefix bytes, so the negotiated ceiling
-	// is compared against the same quantity Read checks on the way in. This is
-	// the ceiling of the connection the NOTIFY arrived on: an ACK too big for
-	// that session is a handler error, not something to reroute past.
-	if length := uint32(n - frameLengthPrefix); length > w.frameLimit() { //nolint:gosec
-		return fmt.Errorf("%w: %d exceeds the %d byte maximum", frame.ErrFrameTooBig, length, w.frameLimit())
-	}
-
-	// Every frame goes out on the connection it belongs to. Section 3.2.1's
-	// "async" capability would have allowed an ACK to leave on a sibling of the
-	// same engine; this agent does not advertise it, so an ACK whose own
-	// connection has gone is dropped rather than rerouted.
-	return w.conn.WriteFrame(buf.Bytes())
+	return w.conn.WriteFrame(ack)
 }
