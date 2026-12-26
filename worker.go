@@ -74,6 +74,10 @@ type connConfig struct {
 	// default branch, so a zero-value connConfig behaves as it always has.
 	Done <-chan struct{}
 
+	// MaxFrameSize is the largest frame that this connection agrees to. Zero means
+	// frame.MaxFrameSize, so a zero-value connConfig behaves as it always has.
+	MaxFrameSize uint32
+
 	// MaxInFlight bounds how many NOTIFY handlers this connection may run at
 	// once, and how many more NOTIFY frames may wait for their turn. Zero or less
 	// means unlimited, so a zero-value connConfig behaves as it always has.
@@ -106,9 +110,12 @@ func serve(conn *transport.Conn, cfg connConfig) {
 		logger:        log,
 		timeouts:      cfg.timeouts,
 		started:       time.Now(),
-		ctx:           ctx,
-		cancel:        cancel,
-		done:          cfg.Done,
+
+		allowedFrameSize: cmp.Or(cfg.MaxFrameSize, frame.MaxFrameSize),
+
+		ctx:    ctx,
+		cancel: cancel,
+		done:   cfg.Done,
 	}
 
 	w.out = newWriter(conn, w.writeFailed)
@@ -133,6 +140,10 @@ type worker struct {
 	handler       Handler
 	errorVariable string
 	errorHandler  ErrorHandler
+
+	// allowedFrameSize is the largest frame that this agent allows, which the
+	// handshake agrees on unless HAProxy asks for less.
+	allowedFrameSize uint32
 
 	// maxFrameSize is the value the AGENT-HELLO announced, negotiated during
 	// the HELLO handshake and written before the first NOTIFY goroutine starts.
@@ -594,7 +605,7 @@ func (w *worker) dispatch(f *frame.Frame) (done bool, err error) {
 			return false, fmt.Errorf("worker already ready, but got HAProxyHello frame")
 		}
 
-		agreed, disconnectErr := negotiate(list, f.Len)
+		agreed, disconnectErr := negotiate(list, f.Len, w.allowedFrameSize)
 		if disconnectErr != nil {
 			w.disconnect(disconnectErr.code, disconnectErr.message)
 			return false, fmt.Errorf("handshake failed: %w", disconnectErr)
