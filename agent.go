@@ -162,7 +162,7 @@ func WithLogger(logger *slog.Logger) Option {
 func NewAgent(handler Handler, opts ...Option) *Agent {
 	ctx, cancel := context.WithCancelCause(context.Background())
 
-	agent := &Agent{
+	a := &Agent{
 		handler: handler,
 		timeouts: timeouts{
 			Handshake: DefaultHandshakeTimeout,
@@ -178,17 +178,17 @@ func NewAgent(handler Handler, opts ...Option) *Agent {
 	}
 
 	for _, opt := range opts {
-		opt(agent)
+		opt(a)
 	}
 
 	// Built after the options, which are what decide the capacity. A
 	// non-positive value must leave this nil rather than produce a
 	// zero-capacity channel that would block on the first acquire.
-	if agent.maxConnections > 0 {
-		agent.connSlots = make(chan struct{}, agent.maxConnections)
+	if a.maxConnections > 0 {
+		a.connSlots = make(chan struct{}, a.maxConnections)
 	}
 
-	return agent
+	return a
 }
 
 // Agent is an SPOA: it serves the connections of HAProxy.
@@ -230,12 +230,12 @@ type Agent struct {
 }
 
 // log returns the logger, which is the default one of the moment if none was set.
-func (agent *Agent) log() *slog.Logger {
-	if agent.logger == nil {
+func (a *Agent) log() *slog.Logger {
+	if a.logger == nil {
 		return slog.Default()
 	}
 
-	return agent.logger
+	return a.logger
 }
 
 func nextAcceptBackoff(d time.Duration) time.Duration {
@@ -275,14 +275,14 @@ func isTransientAcceptError(err error) bool {
 // pause waits out an accept backoff, reporting false if a drain began first.
 // Sleeping outright would make a shutdown sit through up to a second of a delay
 // that exists only to throttle a listener nobody is accepting from any more.
-func (agent *Agent) pause(d time.Duration) bool {
+func (a *Agent) pause(d time.Duration) bool {
 	timer := time.NewTimer(d)
 	defer timer.Stop()
 
 	select {
 	case <-timer.C:
 		return true
-	case <-agent.done:
+	case <-a.done:
 		return false
 	}
 }
@@ -291,8 +291,8 @@ func (agent *Agent) pause(d time.Duration) bool {
 // while the agent is at its limit. Reports false if a drain began first: a Serve
 // parked here is not in Accept, so closing the listener cannot wake it and only the
 // done channel can.
-func (agent *Agent) acquireConn() bool {
-	if agent.connSlots == nil {
+func (a *Agent) acquireConn() bool {
+	if a.connSlots == nil {
 		return true
 	}
 
@@ -300,30 +300,30 @@ func (agent *Agent) acquireConn() bool {
 	// path below that follows a lost race already handles a drain correctly.
 	// This is a fast path for determinism, matching the other gate, so the two
 	// semaphores do not read as having diverged by oversight.
-	if agent.isDraining() {
+	if a.isDraining() {
 		return false
 	}
 
 	select {
-	case agent.connSlots <- struct{}{}:
+	case a.connSlots <- struct{}{}:
 		return true
-	case <-agent.done:
+	case <-a.done:
 		return false
 	}
 }
 
-func (agent *Agent) releaseConn() {
-	if agent.connSlots == nil {
+func (a *Agent) releaseConn() {
+	if a.connSlots == nil {
 		return
 	}
 
-	<-agent.connSlots
+	<-a.connSlots
 }
 
 // Serve accepts connections from listener until that fails or Shutdown is called,
 // which makes it return ErrShutdown.
-func (agent *Agent) Serve(listener net.Listener) error {
-	if !agent.addListener(listener) {
+func (a *Agent) Serve(listener net.Listener) error {
+	if !a.addListener(listener) {
 		return ErrShutdown
 	}
 
@@ -332,15 +332,15 @@ func (agent *Agent) Serve(listener net.Listener) error {
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
-			if agent.isDraining() {
+			if a.isDraining() {
 				return ErrShutdown
 			}
 
 			if isTransientAcceptError(err) {
 				backoff = nextAcceptBackoff(backoff)
-				agent.log().Error("accept failed, retrying", "delay", backoff, "error", err)
+				a.log().Error("accept failed, retrying", "delay", backoff, "error", err)
 
-				if !agent.pause(backoff) {
+				if !a.pause(backoff) {
 					return ErrShutdown
 				}
 
@@ -357,41 +357,41 @@ func (agent *Agent) Serve(listener net.Listener) error {
 		// After the accept, so that a listener which has nothing to accept doesn't
 		// hold a slot that another one could use. Every path below that does not
 		// reach the worker goroutine has to release this.
-		if !agent.acquireConn() {
+		if !a.acquireConn() {
 			// The drain began while this connection waited for its turn. It has not
 			// shaken hands, so there is nothing to say goodbye to.
 			if err := conn.Close(); err != nil {
-				agent.log().Warn("close connection", "error", err)
+				a.log().Warn("close connection", "error", err)
 			}
 
 			return ErrShutdown
 		}
 
 		c := transport.NewConn(conn)
-		c.SetWriteTimeout(agent.timeouts.Write)
+		c.SetWriteTimeout(a.timeouts.Write)
 
-		tracked := agent.track(c, func() {
-			defer agent.releaseConn()
+		tracked := a.track(c, func() {
+			defer a.releaseConn()
 
 			serve(c, connConfig{
-				Handler:       agent.handler,
-				ErrorVariable: agent.errorVariable,
-				ErrorHandler:  agent.errorHandler,
-				Logger:        agent.log(),
-				timeouts:      agent.timeouts,
-				MaxFrameSize:  agent.maxFrameSize,
-				MaxInFlight:   agent.maxInFlight,
-				Done:          agent.done,
-				BaseContext:   agent.ctx,
+				Handler:       a.handler,
+				ErrorVariable: a.errorVariable,
+				ErrorHandler:  a.errorHandler,
+				Logger:        a.log(),
+				timeouts:      a.timeouts,
+				MaxFrameSize:  a.maxFrameSize,
+				MaxInFlight:   a.maxInFlight,
+				Done:          a.done,
+				BaseContext:   a.ctx,
 			})
 		})
 		if !tracked {
-			agent.releaseConn()
+			a.releaseConn()
 
 			// The drain began between Accept and here. This connection has not
 			// shaken hands, so there is nothing to say goodbye to.
 			if err := c.Close(); err != nil {
-				agent.log().Warn("close connection", "error", err)
+				a.log().Warn("close connection", "error", err)
 			}
 
 			return ErrShutdown
@@ -415,11 +415,11 @@ func (agent *Agent) Serve(listener net.Listener) error {
 // Serve returns ErrShutdown as soon as the listener closes; it does not wait
 // for the drain. Every call of Shutdown does, for as long as its own ctx allows:
 // the one whose grace period expires first closes the connections for all.
-func (agent *Agent) Shutdown(ctx context.Context) error {
-	agent.mu.Lock()
+func (a *Agent) Shutdown(ctx context.Context) error {
+	a.mu.Lock()
 
 	// Only the first call begins the drain. One after it waits for the same.
-	first := !agent.draining
+	first := !a.draining
 
 	var (
 		listeners []net.Listener
@@ -433,25 +433,25 @@ func (agent *Agent) Shutdown(ctx context.Context) error {
 		// close happens-before any poke, so a read loop that the poke wakes sees
 		// `done` closed, and takes it for the drain that it is and not for a
 		// timeout.
-		agent.draining = true
-		close(agent.done)
+		a.draining = true
+		close(a.done)
 
-		listeners = agent.listeners
-		agent.listeners = nil
+		listeners = a.listeners
+		a.listeners = nil
 
-		conns = agent.liveConns()
+		conns = a.liveConns()
 
 		go func() {
-			agent.wg.Wait()
-			close(agent.drained)
+			a.wg.Wait()
+			close(a.drained)
 		}()
 	}
 
-	agent.mu.Unlock()
+	a.mu.Unlock()
 
 	for _, l := range listeners {
 		if err := l.Close(); err != nil {
-			agent.log().Warn("close listener", "error", err)
+			a.log().Warn("close listener", "error", err)
 		}
 	}
 
@@ -460,34 +460,34 @@ func (agent *Agent) Shutdown(ctx context.Context) error {
 	for _, c := range conns {
 		// A connection can close by itself in the meantime, and needs no waking then.
 		if err := c.SetReadDeadline(time.Now()); err != nil && !errors.Is(err, net.ErrClosed) {
-			agent.log().Warn("wake read loop", "error", err)
+			a.log().Warn("wake read loop", "error", err)
 		}
 	}
 
 	select {
-	case <-agent.drained:
+	case <-a.drained:
 		// Every handler has either returned on its own or been cancelled by
 		// its worker (a connection the peer already closed cancels its
 		// handlers immediately rather than waiting for them), so this only
 		// releases the context's own resources.
-		agent.cancel(ErrShutdown)
+		a.cancel(ErrShutdown)
 
 		return nil
 
 	case <-ctx.Done():
 		// Cancel before closing, so a handler that watches its context gets the
 		// signal a moment ahead of its socket dying.
-		agent.cancel(ErrShutdown)
-		agent.closeAll()
+		a.cancel(ErrShutdown)
+		a.closeAll()
 
 		return ctx.Err()
 	}
 }
 
 // liveConns snapshots the roster. Callers hold agent.mu.
-func (agent *Agent) liveConns() []*transport.Conn {
-	conns := make([]*transport.Conn, 0, len(agent.conns))
-	for c := range agent.conns {
+func (a *Agent) liveConns() []*transport.Conn {
+	conns := make([]*transport.Conn, 0, len(a.conns))
+	for c := range a.conns {
 		conns = append(conns, c)
 	}
 
@@ -495,14 +495,14 @@ func (agent *Agent) liveConns() []*transport.Conn {
 }
 
 // closeAll tears down whatever survived the grace period.
-func (agent *Agent) closeAll() {
-	agent.mu.Lock()
-	conns := agent.liveConns()
-	agent.mu.Unlock()
+func (a *Agent) closeAll() {
+	a.mu.Lock()
+	conns := a.liveConns()
+	a.mu.Unlock()
 
 	for _, c := range conns {
 		if err := c.Close(); err != nil {
-			agent.log().Warn("close connection", "error", err)
+			a.log().Warn("close connection", "error", err)
 		}
 	}
 }
@@ -510,20 +510,20 @@ func (agent *Agent) closeAll() {
 // track registers a connection so Shutdown can reach it, and has serve called for
 // it, which Shutdown waits for. It reports false once the drain has begun, and serve
 // is not called then.
-func (agent *Agent) track(c *transport.Conn, serve func()) bool {
-	agent.mu.Lock()
-	defer agent.mu.Unlock()
+func (a *Agent) track(c *transport.Conn, serve func()) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 
-	if agent.draining {
+	if a.draining {
 		return false
 	}
 
-	agent.conns[c] = struct{}{}
+	a.conns[c] = struct{}{}
 
-	agent.wg.Go(func() {
+	a.wg.Go(func() {
 		// So that the roster doesn't grow with connections the peer closed long
 		// ago.
-		defer agent.forget(c)
+		defer a.forget(c)
 
 		serve()
 	})
@@ -532,29 +532,29 @@ func (agent *Agent) track(c *transport.Conn, serve func()) bool {
 }
 
 // forget deregisters a connection whose worker has finished.
-func (agent *Agent) forget(c *transport.Conn) {
-	agent.mu.Lock()
-	defer agent.mu.Unlock()
+func (a *Agent) forget(c *transport.Conn) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 
-	delete(agent.conns, c)
+	delete(a.conns, c)
 }
 
-func (agent *Agent) addListener(l net.Listener) bool {
-	agent.mu.Lock()
-	defer agent.mu.Unlock()
+func (a *Agent) addListener(l net.Listener) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 
-	if agent.draining {
+	if a.draining {
 		return false
 	}
 
-	agent.listeners = append(agent.listeners, l)
+	a.listeners = append(a.listeners, l)
 
 	return true
 }
 
-func (agent *Agent) isDraining() bool {
-	agent.mu.Lock()
-	defer agent.mu.Unlock()
+func (a *Agent) isDraining() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 
-	return agent.draining
+	return a.draining
 }
