@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/go-spop/spop/internal/frame"
-	"github.com/go-spop/spop/internal/pool"
 )
 
 // Defaults for the deadlines that are on unless a caller turns them off. Both
@@ -108,20 +107,14 @@ const (
 // version is the "Major.Minor" string announced in the AGENT-HELLO.
 var version = strconv.Itoa(versionMajor) + "." + strconv.Itoa(versionMinor)
 
-var requestPool = pool.New(newRequest)
-
 // NB-ARGS of each action (section 3.4).
 const (
 	nbVarsSetVar   byte = 0x03
 	nbVarsUnsetVar byte = 0x02
 )
 
-var messagePool = pool.New(newMessage)
-
 // maxArgs is the highest value of NB-ARGS, which is one byte (section 3.2).
 const maxArgs = 255
-
-var kvPool = pool.New(NewKV)
 
 // kindNames has the name of each Kind, by its ID.
 var kindNames = [...]string{"NULL", "BOOL", "INT32", "UINT32", "INT64", "UINT64", "IPV4", "IPV6", "STRING", "BINARY"}

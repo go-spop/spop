@@ -12,8 +12,8 @@ import (
 
 // AppendBinary appends the messages to buf as a LIST-OF-MESSAGES (section 3.2). It
 // implements [encoding.BinaryAppender].
-func (m *Messages) AppendBinary(buf []byte) ([]byte, error) {
-	for _, message := range *m {
+func (m Messages) AppendBinary(buf []byte) ([]byte, error) {
+	for _, message := range m {
 		args := len(message.Args.m)
 		if args > maxArgs {
 			return nil, fmt.Errorf("%w: %q has %d", ErrTooManyArguments, message.Name, args)

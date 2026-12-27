@@ -29,7 +29,7 @@ func actionsOf(f *frame.Frame) (Actions, error) {
 	return actions, actions.UnmarshalBinary(f.Payload)
 }
 
-func setMessages(f *frame.Frame, messages *Messages) {
+func setMessages(f *frame.Frame, messages Messages) {
 	payload, err := messages.AppendBinary(nil)
 	if err != nil {
 		panic(err)

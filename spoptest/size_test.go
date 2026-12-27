@@ -88,7 +88,8 @@ func TestClientMaxFrameSize(t *testing.T) {
 				return
 			}
 
-			messages := spop.NewMessages()
+			var messages spop.Messages
+
 			messages.Add("echo").Args.Add("v", strings.Repeat("a", tc.argument))
 
 			_, err := c.Send(1, 1, messages)

@@ -43,14 +43,16 @@ func TestMessagesEncode(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			have := NewMessages()
-			tc.have(have)
+			var have Messages
+
+			tc.have(&have)
 
 			actual, err := have.AppendBinary(nil)
 			require.NoError(t, err)
 			assert.Equal(t, tc.expected, string(actual))
 
-			decoded := NewMessages()
+			var decoded Messages
+
 			require.NoError(t, decoded.UnmarshalBinary(actual))
 			assert.Equal(t, have, decoded)
 		})
@@ -58,7 +60,8 @@ func TestMessagesEncode(t *testing.T) {
 }
 
 func TestMessagesEncodeErrors(t *testing.T) {
-	messages := NewMessages()
+	var messages Messages
+
 	kv := messages.Add("auth").Args
 
 	for i := range 255 {

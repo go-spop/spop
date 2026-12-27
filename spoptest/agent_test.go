@@ -64,6 +64,58 @@ func TestClientWithAgentConcurrent(t *testing.T) {
 	wg.Wait()
 }
 
+func TestClientWithAgentKeepsRequests(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     []string
+		expected []string
+	}{
+		{"ShouldKeepOneRequest", []string{"first"}, []string{"first"}},
+		{"ShouldKeepEarlierRequestsUnchanged", []string{"first", "second", "third"}, []string{"first", "second", "third"}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var kept []*spop.Request
+
+			c := NewClient(connect(t, func(_ context.Context, req *spop.Request) error {
+				kept = append(kept, req)
+
+				return nil
+			}))
+
+			require.NoError(t, c.Hello())
+
+			for i, have := range tc.have {
+				var messages spop.Messages
+
+				messages.Add("check").Args.Add("value", have)
+
+				_, err := c.Send(uint64(i+1), 1, messages)
+				require.NoError(t, err)
+			}
+
+			require.NoError(t, c.Disconnect())
+
+			actual := make([]string, 0, len(kept))
+
+			for i, req := range kept {
+				assert.Equal(t, uint64(i+1), req.StreamID)
+
+				m, ok := req.Messages.Get("check")
+				require.True(t, ok)
+
+				value, err := m.Args.GetAs[string]("value")
+				require.NoError(t, err)
+
+				actual = append(actual, value)
+			}
+
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}
+
 func BenchmarkClientWithAgent(b *testing.B) {
 	c := NewClient(connect(b, noop))
 
