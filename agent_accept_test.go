@@ -92,7 +92,7 @@ func TestAgentServeKeepsAcceptingBetweenTemporaryErrors(t *testing.T) {
 	}
 }
 
-func TestAgentServeReleasesTheConnectionSlotOnAnAcceptError(t *testing.T) {
+func TestAgentServeRetriesAcceptWithAConnectionLimit(t *testing.T) {
 	retried := make(chan struct{}, 1)
 	l := &fakeListener{accept: func(calls int64) (net.Conn, error) {
 		if calls == 2 {
@@ -113,7 +113,7 @@ func TestAgentServeReleasesTheConnectionSlotOnAnAcceptError(t *testing.T) {
 	select {
 	case <-retried:
 	case <-time.After(5 * time.Second):
-		require.FailNow(t, "Accept was never retried; the slot was not released on error")
+		require.FailNow(t, "Accept was never retried")
 	}
 
 	require.NoError(t, a.Shutdown(context.Background()))

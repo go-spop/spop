@@ -75,16 +75,10 @@ func WithMaxInFlight(n int) Option {
 // configured for.
 //
 // The limit is shared across every Serve call on this Agent, not per listener.
-// Each Serve loop reserves its slot before Accept, so with N as the limit and
-// M listeners (IPv4 + IPv6, or TCP + a unix socket, are both normal SPOA
-// setups), whichever loops win a permit hold it while parked in Accept, and an
-// idle listener that never won one never accepts a connection, even with the
-// agent otherwise idle: the effective ceiling is N minus however many
-// listeners are sitting on a permit they are not using, and once M exceeds N
-// some listeners get none at all. Acquiring after Accept instead would avoid
-// that, but at the cost of an accept and a close for every connection this
-// agent refuses, which is the trade the design explicitly rejected. An agent
-// serving M listeners should set this above M.
+// Each Serve loop accepts a connection first and then waits for its turn, so at the
+// limit one connection for each listener is accepted and not served yet. To HAProxy
+// that is the same as one that waits in the backlog of the listener: its HELLO is
+// answered when another connection ends.
 func WithMaxConnections(n int) Option {
 	return func(a *Agent) { a.maxConnections = n }
 }
@@ -250,10 +244,10 @@ func (agent *Agent) pause(d time.Duration) bool {
 	}
 }
 
-// acquireConn takes a connection slot, blocking while the agent is at its
-// limit. Reports false if a drain began first: a Serve parked here is not in
-// Accept, so closing the listener cannot wake it and only the done channel
-// can.
+// acquireConn takes a connection slot for a connection that was accepted, blocking
+// while the agent is at its limit. Reports false if a drain began first: a Serve
+// parked here is not in Accept, so closing the listener cannot wake it and only the
+// done channel can.
 func (agent *Agent) acquireConn() bool {
 	if agent.connSlots == nil {
 		return true
@@ -293,17 +287,8 @@ func (agent *Agent) Serve(listener net.Listener) error {
 	var backoff time.Duration
 
 	for {
-		// Before the accept, so a connection this agent will not serve costs it
-		// nothing: no accept, no transport.Conn, no worker. Every path below that
-		// does not reach the worker goroutine has to release this.
-		if !agent.acquireConn() {
-			return ErrShutdown
-		}
-
 		conn, err := listener.Accept()
 		if err != nil {
-			agent.releaseConn()
-
 			if agent.isDraining() {
 				return ErrShutdown
 			}
@@ -325,6 +310,19 @@ func (agent *Agent) Serve(listener net.Listener) error {
 		// The condition cleared, so the next failure starts from the floor
 		// again rather than from whatever this one grew to.
 		backoff = 0
+
+		// After the accept, so that a listener which has nothing to accept doesn't
+		// hold a slot that another one could use. Every path below that does not
+		// reach the worker goroutine has to release this.
+		if !agent.acquireConn() {
+			// The drain began while this connection waited for its turn. It has not
+			// shaken hands, so there is nothing to say goodbye to.
+			if err := conn.Close(); err != nil {
+				agent.log().Warn("close connection", "error", err)
+			}
+
+			return ErrShutdown
+		}
 
 		c := transport.NewConn(conn)
 		c.SetWriteTimeout(agent.timeouts.Write)
