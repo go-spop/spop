@@ -50,7 +50,7 @@ func TestWorkerRefusesFragments(t *testing.T) {
 			assert.Equal(t, frame.TypeAgentDisconnect, actual.frameType)
 
 			code, _ := actual.kv.Get("status-code")
-			assert.Equal(t, tc.expected, code)
+			assert.Equal(t, tc.expected, code.Any())
 			assertConnectionClosed(t, conn, reader)
 		})
 	}

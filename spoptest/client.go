@@ -10,6 +10,7 @@ import (
 	"encoding"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"strconv"
 	"strings"
@@ -96,20 +97,18 @@ func (c *Client) Hello() error {
 func (c *Client) agree(list *spop.KV) error {
 	version, _ := list.Get("version")
 
-	if text, ok := version.(string); !ok || !c.offers(text) {
-		return fmt.Errorf("%w: it is %v, and %q was offered", ErrVersion, version, c.hello.versions)
+	if text, ok := version.Text(); !ok || !c.offers(text) {
+		return fmt.Errorf("%w: it is %s %q, and %q was offered", ErrVersion, version.Kind(), version, c.hello.versions)
 	}
 
 	value, _ := list.Get("max-frame-size")
 
-	size, ok := value.(uint32)
-	if !ok && c.hello.anyInteger {
-		size, ok = toUint32(value)
+	number, ok := value.Uint()
+	if !ok || number > math.MaxUint32 || (value.Kind() != spop.KindUint32 && !c.hello.anyInteger) {
+		return fmt.Errorf("%w: it is %s %s", ErrMaxFrameSize, value.Kind(), value)
 	}
 
-	if !ok {
-		return fmt.Errorf("%w: it is %v", ErrMaxFrameSize, value)
-	}
+	size := uint32(number)
 
 	if size < minFrameSize || size > c.hello.maxFrameSize {
 		return fmt.Errorf("%w: it is %d, which is not from %d to the %d that was offered", ErrMaxFrameSize, size, minFrameSize, c.hello.maxFrameSize)
@@ -289,18 +288,4 @@ func (c *Client) Disconnect() error {
 	}
 
 	return nil
-}
-
-func toUint32(value any) (uint32, bool) {
-	// The value is an integer of any type, so its text has no other form than digits
-	// and a sign.
-	switch value.(type) {
-	case int32, int64, uint32, uint64:
-	default:
-		return 0, false
-	}
-
-	n, err := strconv.ParseUint(fmt.Sprint(value), 10, 32)
-
-	return uint32(n), err == nil
 }

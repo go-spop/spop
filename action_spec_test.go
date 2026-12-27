@@ -20,7 +20,7 @@ func TestSpecificationActions(t *testing.T) {
 		// Section 3.4: <SET-VAR:1 byte><NB-ARGS:1 byte><VAR-SCOPE:1 byte><VAR-NAME><VAR-VALUE>.
 		{"ShouldSetVarInProcess", NewSetVar(ScopeProcess, "user", "john"), "\x01\x03\x00\x04user\x08\x04john"},
 		{"ShouldSetVarInSession", NewSetVar(ScopeSession, "user", true), "\x01\x03\x01\x04user\x11"},
-		{"ShouldSetVarInTransaction", NewSetVar(ScopeTransaction, "user", nil), "\x01\x03\x02\x04user\x00"},
+		{"ShouldSetVarInTransaction", NewSetVar(ScopeTransaction, "user", Value{}), "\x01\x03\x02\x04user\x00"},
 		{"ShouldSetVarInRequest", NewSetVar(ScopeRequest, "user", int64(240)), "\x01\x03\x03\x04user\x04\xf0\x00"},
 		{"ShouldSetVarInResponse", NewSetVar(ScopeResponse, "user", []byte{0}), "\x01\x03\x04\x04user\x09\x01\x00"},
 		// Section 3.4: <UNSET-VAR:1 byte><NB-ARGS:1 byte><VAR-SCOPE:1 byte><VAR-NAME>.

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestEncode(t *testing.T) {
@@ -27,10 +26,7 @@ func TestEncode(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actual, n, err := encodeTypedData(tc.have, make([]byte, 0))
-			require.NoError(t, err)
-			assert.Equal(t, len(tc.expected), n)
-			assert.Equal(t, tc.expected, actual)
+			assert.Equal(t, tc.expected, appendTypedData(nil, value(tc.have)))
 		})
 	}
 }

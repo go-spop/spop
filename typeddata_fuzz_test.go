@@ -30,16 +30,12 @@ func FuzzTypedDataDecode(f *testing.F) {
 		require.Positive(t, n)
 		require.LessOrEqual(t, n, len(data))
 
-		encoded, size, err := encodeTypedData(value, nil)
-		require.NoError(t, err)
-		require.Len(t, encoded, size)
+		encoded := appendTypedData(nil, value)
 
 		again, n, err := decodeTypedData(encoded)
 		require.NoError(t, err)
-		require.Equal(t, size, n)
-
-		actual, _, err := encodeTypedData(again, nil)
-		require.NoError(t, err)
-		assert.Equal(t, encoded, actual)
+		require.Len(t, encoded, n)
+		assert.True(t, value.Equal(again))
+		assert.Equal(t, encoded, appendTypedData(nil, again))
 	})
 }

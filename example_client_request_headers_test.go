@@ -160,7 +160,7 @@ func Example_clientRequestHeaders() {
 			return
 		}
 
-		fmt.Println(len(actions) == 1 && actions[0].Value == true)
+		fmt.Println(len(actions) == 1 && actions[0].Value.Equal(spop.ValueOf(true)))
 	}
 
 	// Output:

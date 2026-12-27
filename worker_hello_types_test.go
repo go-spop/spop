@@ -79,7 +79,7 @@ func TestDecodeHelloWellTypedKVValue(t *testing.T) {
 
 			actual, ok := list.Get(tc.item)
 			assert.True(t, ok)
-			assert.Equal(t, tc.have, actual)
+			assert.Equal(t, tc.have, actual.Any())
 		})
 	}
 }
