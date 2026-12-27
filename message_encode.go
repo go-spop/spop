@@ -19,9 +19,7 @@ func (m Messages) AppendBinary(buf []byte) ([]byte, error) {
 			return nil, fmt.Errorf("%w: %q has %d", ErrTooManyArguments, message.Name, args)
 		}
 
-		var length [varint.MaxLen]byte
-
-		buf = append(buf, length[:varint.PutUvarint(length[:], uint64(len(message.Name)))]...)
+		buf = varint.AppendUvarint(buf, uint64(len(message.Name)))
 		buf = append(buf, message.Name...)
 		buf = append(buf, byte(args))
 

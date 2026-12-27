@@ -15,16 +15,14 @@ import (
 // and 3.2.9: a HELLO and a DISCONNECT are not attached to a stream, so their
 // STREAM-ID and FRAME-ID must be set 0.
 func encode(frameType frame.Type, list *KV) ([]byte, error) {
-	f := frame.NewFrame()
-	f.Type = frameType
-
-	var err error
-
-	if f.Payload, err = list.AppendBinary(nil); err != nil {
+	buf, err := list.AppendBinary(frame.AppendHeader(nil, frameType, 0, 0))
+	if err != nil {
 		return nil, err
 	}
 
-	return f.AppendBinary(nil)
+	frame.SetLength(buf)
+
+	return buf, nil
 }
 
 // sendAgentHello replies to a HAPROXY-HELLO. It deliberately takes nothing from

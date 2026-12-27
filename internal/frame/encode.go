@@ -33,23 +33,45 @@ func (f *Frame) AppendBinary(dst []byte) ([]byte, error) {
 
 	start := len(dst)
 
-	// The FRAME-LENGTH is only known once the rest is there, and is set below.
-	dst = append(dst, 0, 0, 0, 0)
-	dst = append(dst, byte(f.Type))
-	dst = binary.BigEndian.AppendUint32(dst, f.Flags)
-
-	var id [varint.MaxLen]byte
-
-	dst = append(dst, id[:varint.PutUvarint(id[:], f.StreamID)]...)
-	dst = append(dst, id[:varint.PutUvarint(id[:], f.FrameID)]...)
+	dst = appendHeader(dst, f.Type, f.Flags, f.StreamID, f.FrameID)
 	dst = append(dst, f.Payload...)
 
-	// FRAME-LENGTH counts everything after itself, which is the quantity Read
-	// stores too, so both operations agree on what Len means.
-	f.Len = uint32(len(dst) - start - frameLengthPrefix) //nolint:gosec
-	binary.BigEndian.PutUint32(dst[start:], f.Len)
+	f.Len = SetLength(dst[start:])
 
 	return dst, nil
+}
+
+// AppendHeader appends what a frame of that type has before its payload, with the FIN
+// flag that all frames must have. The payload is for the caller to append, and
+// SetLength then completes the frame.
+func AppendHeader(dst []byte, frameType Type, streamID, frameID uint64) []byte {
+	return appendHeader(dst, frameType, flagFin, streamID, frameID)
+}
+
+func appendHeader(dst []byte, frameType Type, flags uint32, streamID, frameID uint64) []byte {
+	// The FRAME-LENGTH is only known once the rest is there, which SetLength is for.
+	dst = append(dst, 0, 0, 0, 0)
+	dst = append(dst, byte(frameType))
+	dst = binary.BigEndian.AppendUint32(dst, flags)
+	dst = varint.AppendUvarint(dst, streamID)
+
+	return varint.AppendUvarint(dst, frameID)
+}
+
+// Length returns the FRAME-LENGTH that a frame which starts with AppendHeader has so
+// far. It counts everything after itself, which is what Read stores as Len too.
+func Length(frame []byte) uint32 {
+	return uint32(len(frame) - frameLengthPrefix) //nolint:gosec
+}
+
+// SetLength sets the FRAME-LENGTH of a frame that starts with AppendHeader and ends
+// with its payload, and returns it.
+func SetLength(frame []byte) uint32 {
+	length := Length(frame)
+
+	binary.BigEndian.PutUint32(frame, length)
+
+	return length
 }
 
 // Encode writes the frame to dest with a single call of Write, and returns the

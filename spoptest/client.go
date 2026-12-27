@@ -164,24 +164,13 @@ func (c *Client) frameLimit() uint32 {
 // send sends a frame of that type with payload, unless the agent doesn't accept its
 // size.
 func (c *Client) send(frameType frame.Type, streamID, frameID uint64, payload encoding.BinaryAppender) error {
-	f := frame.NewFrame()
-	f.Type = frameType
-	f.StreamID = streamID
-	f.FrameID = frameID
-
-	var err error
-
-	if f.Payload, err = payload.AppendBinary(nil); err != nil {
-		return err
-	}
-
-	buf, err := f.AppendBinary(nil)
+	buf, err := payload.AppendBinary(frame.AppendHeader(nil, frameType, streamID, frameID))
 	if err != nil {
 		return err
 	}
 
-	if f.Len > c.frameLimit() {
-		return fmt.Errorf("%w: %d exceeds the %d byte maximum", frame.ErrFrameTooBig, f.Len, c.frameLimit())
+	if length := frame.SetLength(buf); length > c.frameLimit() {
+		return fmt.Errorf("%w: %d exceeds the %d byte maximum", frame.ErrFrameTooBig, length, c.frameLimit())
 	}
 
 	n, err := c.conn.Write(buf)

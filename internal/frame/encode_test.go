@@ -36,6 +36,57 @@ func TestFrameWrite(t *testing.T) {
 	assert.Equal(t, "val2", string(actual[30:34]))
 }
 
+func TestAppendHeader(t *testing.T) {
+	testCases := []struct {
+		name     string
+		prefix   []byte
+		have     Frame
+		expected []byte
+	}{
+		{
+			"ShouldAppendHello",
+			nil,
+			Frame{Type: TypeAgentHello, Payload: []byte{0x01, 'a', 0x00}},
+			[]byte{0, 0, 0, 10, 0x65, 0, 0, 0, 1, 0, 0, 0x01, 'a', 0x00},
+		},
+		{
+			"ShouldAppendAckWithIdentifiers",
+			nil,
+			Frame{Type: TypeAgentAck, StreamID: 240, FrameID: 3},
+			[]byte{0, 0, 0, 8, 0x67, 0, 0, 0, 1, 0xF0, 0x00, 0x03},
+		},
+		{
+			"ShouldKeepWhatIsInBuffer",
+			[]byte{0xAA},
+			Frame{Type: TypeAgentDisconnect},
+			[]byte{0xAA, 0, 0, 0, 7, 0x66, 0, 0, 0, 1, 0, 0},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			actual := AppendHeader(tc.prefix, tc.have.Type, tc.have.StreamID, tc.have.FrameID)
+			actual = append(actual, tc.have.Payload...)
+
+			length := SetLength(actual[len(tc.prefix):])
+
+			assert.Equal(t, tc.expected, actual)
+			assert.Equal(t, Length(actual[len(tc.prefix):]), length)
+
+			f := NewFrame()
+			f.Type = tc.have.Type
+			f.StreamID = tc.have.StreamID
+			f.FrameID = tc.have.FrameID
+			f.Payload = tc.have.Payload
+
+			expected, err := f.AppendBinary(tc.prefix)
+			require.NoError(t, err)
+			assert.Equal(t, expected, actual)
+			assert.Equal(t, f.Len, length)
+		})
+	}
+}
+
 func BenchmarkFrameEncode(b *testing.B) {
 	b.ReportAllocs()
 

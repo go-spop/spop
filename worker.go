@@ -146,6 +146,10 @@ type worker struct {
 	sendMu      sync.Mutex
 	goodbyeSent bool
 
+	// ack is the buffer that an ACK is encoded in, which the next one uses again. It
+	// is under sendMu too, and never larger than a frame of this connection.
+	ack []byte
+
 	// inflight counts the NOTIFY handlers dispatched from this connection. Add
 	// is only ever called from the read-loop goroutine and Wait runs in that
 	// same goroutine once the loop has stopped, so the WaitGroup reuse race

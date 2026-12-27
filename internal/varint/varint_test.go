@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPutUVarint(t *testing.T) {
+func TestAppendUvarint(t *testing.T) {
 	testCases := []struct {
 		name     string
 		have     uint64
@@ -27,11 +27,27 @@ func TestPutUVarint(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			buf := make([]byte, 10)
+			assert.Equal(t, tc.expected, AppendUvarint(nil, tc.have))
+		})
+	}
+}
 
-			n := PutUvarint(buf, tc.have)
-			require.Equal(t, len(tc.expected), n)
-			assert.Equal(t, tc.expected, buf[:n])
+func TestAppendUvarintKeepsWhatIsThere(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     []byte
+		value    uint64
+		expected []byte
+	}{
+		{"ShouldAppendToNil", nil, 239, []byte{0xEF}},
+		{"ShouldAppendToEmpty", []byte{}, 240, []byte{0xF0, 0x00}},
+		{"ShouldAppendAfterOneByte", []byte{0xAA}, 239, []byte{0xAA, 0xEF}},
+		{"ShouldAppendAfterSeveralBytes", []byte{0xAA, 0xBB}, 2289, []byte{0xAA, 0xBB, 0xF1, 0x80, 0x00}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, AppendUvarint(tc.have, tc.value))
 		})
 	}
 }
@@ -61,10 +77,10 @@ func TestGetUVarint(t *testing.T) {
 }
 
 func TestLoop(t *testing.T) {
-	buf := make([]byte, 10)
+	buf := make([]byte, 0, MaxLen)
 
 	for i := range uint64(1e6) {
-		PutUvarint(buf, i)
+		buf = AppendUvarint(buf[:0], i)
 
 		actual, _ := Uvarint(buf)
 		if actual != i {
