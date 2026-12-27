@@ -146,12 +146,12 @@ func TestWorkerHandlerTimeout(t *testing.T) {
 		timeout  time.Duration
 		have     time.Duration
 		late     bool
-		expected Actions
+		expected []Action
 	}{
-		{"ShouldAnswerWithoutTimeout", 0, time.Hour, false, Actions{NewSetVar(ScopeTransaction, "allow", true)}},
-		{"ShouldAnswerBeforeTimeout", 50 * time.Millisecond, 49 * time.Millisecond, false, Actions{NewSetVar(ScopeTransaction, "allow", true)}},
-		{"ShouldFailRequestAfterTimeout", 50 * time.Millisecond, 51 * time.Millisecond, false, Actions{NewSetVar(ScopeTransaction, "error", int64(1))}},
-		{"ShouldAnswerAfterTimeoutWithoutError", 50 * time.Millisecond, 51 * time.Millisecond, true, Actions{NewSetVar(ScopeTransaction, "allow", true)}},
+		{"ShouldAnswerWithoutTimeout", 0, time.Hour, false, []Action{NewSetVar(ScopeTransaction, "allow", true)}},
+		{"ShouldAnswerBeforeTimeout", 50 * time.Millisecond, 49 * time.Millisecond, false, []Action{NewSetVar(ScopeTransaction, "allow", true)}},
+		{"ShouldFailRequestAfterTimeout", 50 * time.Millisecond, 51 * time.Millisecond, false, []Action{NewSetVar(ScopeTransaction, "error", int64(1))}},
+		{"ShouldAnswerAfterTimeoutWithoutError", 50 * time.Millisecond, 51 * time.Millisecond, true, []Action{NewSetVar(ScopeTransaction, "allow", true)}},
 	}
 
 	for _, tc := range testCases {

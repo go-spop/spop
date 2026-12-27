@@ -29,13 +29,13 @@ func TestSpecificationActions(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			actual, err := tc.have.AppendBinary(nil)
-			require.NoError(t, err)
+			actual := encodeActions(tc.have)
+
 			assert.Equal(t, tc.expected, string(actual))
 
-			decoded, err := unmarshal(actual)
+			decoded, err := decodeActions(actual)
 			require.NoError(t, err)
-			assert.Equal(t, Actions{tc.have}, decoded)
+			assert.Equal(t, []Action{tc.have}, decoded)
 		})
 	}
 }

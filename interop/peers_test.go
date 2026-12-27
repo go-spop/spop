@@ -43,7 +43,7 @@ func TestPeers(t *testing.T) {
 		err     error
 	}
 
-	both := spop.Actions{
+	both := []spop.Action{
 		spop.NewSetVar(spop.ScopeTransaction, "a", "1"),
 		spop.NewSetVar(spop.ScopeTransaction, "b", "2"),
 	}
@@ -53,7 +53,7 @@ func TestPeers(t *testing.T) {
 		have       []spoptest.Option
 		refused    map[string]refusal
 		expected   map[string]any
-		messages   spop.Actions
+		messages   []spop.Action
 		disconnect error
 	}{
 		{
@@ -82,7 +82,7 @@ func TestPeers(t *testing.T) {
 			},
 			// The library reads on after the last argument of a message, and takes the
 			// name of the next message for one more.
-			messages:   spop.Actions{both[0], spop.NewSetVar(spop.ScopeTransaction, "echo", false), both[1]},
+			messages:   []spop.Action{both[0], spop.NewSetVar(spop.ScopeTransaction, "echo", false), both[1]},
 			disconnect: errNoAnswer,
 		},
 		{
@@ -137,7 +137,7 @@ func TestPeers(t *testing.T) {
 					}
 
 					require.NoError(t, err)
-					assert.Equal(t, spop.Actions{spop.NewSetVar(spop.ScopeTransaction, "v", frametest.Value(expected))}, actions)
+					assert.Equal(t, []spop.Action{spop.NewSetVar(spop.ScopeTransaction, "v", frametest.Value(expected))}, actions)
 				})
 			}
 

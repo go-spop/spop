@@ -5,8 +5,10 @@
 package frametest
 
 import (
+	"cmp"
 	"fmt"
 	"net/netip"
+	"slices"
 
 	"github.com/go-spop/spop"
 	"github.com/go-spop/spop/internal/frame"
@@ -33,10 +35,26 @@ func List(f *frame.Frame) (*spop.KV, error) {
 	return list, list.UnmarshalBinary(f.Payload)
 }
 
+// AddActions adds actions to list. One that sets a variable has its value, and any
+// other unsets it.
+func AddActions(list *spop.Actions, actions ...spop.Action) {
+	for _, action := range actions {
+		if action.Type == spop.ActionSetVar {
+			list.SetVar(action.Scope, action.Name, action.Value)
+		} else {
+			list.UnsetVar(action.Scope, action.Name)
+		}
+	}
+}
+
 // SetActions makes actions the payload of an ACK. It panics if one can't be encoded.
-func SetActions(f *frame.Frame, actions spop.Actions) {
-	payload, err := actions.AppendBinary(nil)
-	if err != nil {
+func SetActions(f *frame.Frame, actions ...spop.Action) {
+	var list spop.Actions
+
+	AddActions(&list, actions...)
+
+	payload, err := list.AppendBinary(nil)
+	if err = cmp.Or(err, list.Err()); err != nil {
 		panic(err)
 	}
 
@@ -44,10 +62,14 @@ func SetActions(f *frame.Frame, actions spop.Actions) {
 }
 
 // Actions returns the LIST-OF-ACTIONS that is the payload of an ACK.
-func Actions(f *frame.Frame) (spop.Actions, error) {
+func Actions(f *frame.Frame) ([]spop.Action, error) {
 	var actions spop.Actions
 
-	return actions, actions.UnmarshalBinary(f.Payload)
+	if err := actions.UnmarshalBinary(f.Payload); err != nil {
+		return nil, err
+	}
+
+	return slices.Collect(actions.All()), nil
 }
 
 // SetMessages makes messages the payload of a NOTIFY. It panics if one can't be

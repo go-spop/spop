@@ -40,7 +40,13 @@ const (
 	ScopeResponse Scope = 0x04
 )
 
-// Action is one entry of a LIST-OF-ACTIONS. Value is unused by ActionUnsetVar.
+// valid reports whether s is a scope that section 3.4 has.
+func (s Scope) valid() bool {
+	return s <= ScopeResponse
+}
+
+// Action is one entry of a LIST-OF-ACTIONS, as Actions.All has them. Value is unused
+// by ActionUnsetVar.
 type Action struct {
 	Type  ActionType
 	Scope Scope
