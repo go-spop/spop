@@ -9,8 +9,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-
-	"github.com/go-spop/spop/internal/frame"
 )
 
 // disconnectError is a handshake failure the peer is entitled to be told about,
@@ -56,7 +54,8 @@ func optional(list *KV, key string, kind Kind) error {
 }
 
 // negotiate validates the list of a HAPROXY-HELLO, which is in a frame of frameLen
-// bytes, and works out the AGENT-HELLO's reply.
+// bytes, and works out the AGENT-HELLO's reply. limit is the largest frame that this
+// agent allows.
 // Section 3.2.4 requires an AGENT-DISCONNECT rather than an AGENT-HELLO when an
 // item is missing or an incompatibility is detected.
 //
@@ -64,7 +63,7 @@ func optional(list *KV, key string, kind Kind) error {
 // and a wrong one must be reported rather than trusted. A present-but-mistyped item
 // is treated as an unusable value, which is the same "value not found" the codes
 // describe.
-func negotiate(list *KV, frameLen uint32) (negotiated, *disconnectError) {
+func negotiate(list *KV, frameLen, limit uint32) (negotiated, *disconnectError) {
 	var out negotiated
 
 	versions, err := list.GetAs[string](helloKeySupportedVersions)
@@ -110,7 +109,7 @@ func negotiate(list *KV, frameLen uint32) (negotiated, *disconnectError) {
 
 	// Section 3.2.4: announce "the lower value between its maximum size allowed
 	// for a frame and the HAProxy one".
-	out.maxFrameSize = min(peerFrameSize, frame.MaxFrameSize)
+	out.maxFrameSize = min(peerFrameSize, limit)
 
 	return out, nil
 }

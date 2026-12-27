@@ -24,6 +24,7 @@ func TestWorkerDispatch(t *testing.T) {
 		have  func(*frame.Frame)
 		done  bool
 		err   bool
+		size  uint32
 	}{
 		{
 			name:  "ShouldAnswerNotify",
@@ -45,6 +46,7 @@ func TestWorkerDispatch(t *testing.T) {
 				addItem(f, "max-frame-size", uint32(16384))
 				addItem(f, "capabilities", "pipelining")
 			},
+			size: 16384,
 		},
 		{
 			name:  "ShouldRefuseSecondHello",
@@ -86,6 +88,7 @@ func TestWorkerDispatch(t *testing.T) {
 
 			assert.Equal(t, tc.done, done)
 			assert.Equal(t, tc.err, err != nil, "actual error: %v", err)
+			assert.Equal(t, tc.size, w.maxFrameSize)
 		})
 	}
 }
@@ -107,8 +110,11 @@ func newTestWorker(t *testing.T) *worker {
 		conn:    transport.NewConn(server),
 		handler: func(context.Context, *Request) error { return nil },
 		logger:  slog.New(slog.DiscardHandler),
-		ctx:     ctx,
-		cancel:  cancel,
+
+		allowedFrameSize: frame.MaxFrameSize,
+
+		ctx:    ctx,
+		cancel: cancel,
 	}
 
 	w.out = newWriter(w.conn, w.writeFailed)
