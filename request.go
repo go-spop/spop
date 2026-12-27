@@ -13,6 +13,11 @@ import (
 // HAProxy is told that the request failed. The same goes for actions that can't be sent,
 // and for a Handler that panics, whose error is a [*PanicError]. Other requests on the
 // connection are not affected.
+//
+// ctx is done when the answer has nowhere to go anymore, or shouldn't be waited for.
+// [context.Cause] says which: [ErrConnectionClosed] if the connection ended,
+// [ErrShutdown] if Shutdown stopped waiting, and [context.DeadlineExceeded] after the
+// time of [WithHandlerTimeout].
 type Handler func(ctx context.Context, req *Request) error
 
 // ErrorHandler adds actions to the answer of a req that failed. err is what the Handler
