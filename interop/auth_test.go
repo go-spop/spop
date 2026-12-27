@@ -98,7 +98,7 @@ func authenticate(t *testing.T) func(context.Context, *spop.Request) error {
 
 		list := parseHeaders(t, m.Args)
 		if list.Get("X-Internal") != "" {
-			remove, err := headers.NamesBytes("X-Internal")
+			remove, err := headers.Names{"X-Internal"}.MarshalBinary()
 			assert.NoError(t, err)
 			req.Actions.SetVar(spop.ScopeTransaction, "response_remove", remove)
 		}
@@ -118,13 +118,13 @@ func authenticateRequest(t *testing.T, req *spop.Request, arguments *spop.KV) {
 	case "":
 		req.Actions.SetVar(spop.ScopeTransaction, "location", "https://auth.example.com/?rd="+path)
 	case "session=john":
-		remove, err := headers.NamesBytes("X-Forwarded-Secret")
+		remove, err := headers.Names{"X-Forwarded-Secret"}.MarshalBinary()
 		assert.NoError(t, err)
 
-		toBackend, err := headers.Headers{{Name: "Remote-Groups", Value: "dev,ops"}}.Bytes()
+		toBackend, err := headers.Headers{{Name: "Remote-Groups", Value: "dev,ops"}}.MarshalBinary()
 		assert.NoError(t, err)
 
-		toClient, err := headers.Headers{{Name: "Set-Cookie", Value: "a=1; HttpOnly"}, {Name: "Set-Cookie", Value: "b=2"}}.Bytes()
+		toClient, err := headers.Headers{{Name: "Set-Cookie", Value: "a=1; HttpOnly"}, {Name: "Set-Cookie", Value: "b=2"}}.MarshalBinary()
 		assert.NoError(t, err)
 
 		req.Actions.SetVar(spop.ScopeTransaction, "allow", true)
