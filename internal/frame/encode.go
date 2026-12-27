@@ -16,24 +16,13 @@ import (
 // AppendBinary appends the frame to dst, and sets Len. It implements
 // [encoding.BinaryAppender].
 func (f *Frame) AppendBinary(dst []byte) ([]byte, error) {
-	// Section 3.2 on the ABORT bit: "When it is set, the FIN bit must also be
-	// set." Checked before anything is appended, so a rejected frame leaves
-	// nothing behind.
-	if f.IsAbort() && !f.IsFin() {
-		return nil, ErrAbortWithoutFin
-	}
-
-	if !f.IsFin() {
-		return nil, ErrFragmented
-	}
-
 	if !f.Type.known() {
 		return nil, fmt.Errorf("unexpected frame type %d", f.Type)
 	}
 
 	start := len(dst)
 
-	dst = appendHeader(dst, f.Type, f.Flags, f.StreamID, f.FrameID)
+	dst = AppendHeader(dst, f.Type, f.StreamID, f.FrameID)
 	dst = append(dst, f.Payload...)
 
 	f.Len = SetLength(dst[start:])
@@ -45,14 +34,10 @@ func (f *Frame) AppendBinary(dst []byte) ([]byte, error) {
 // flag that all frames must have. The payload is for the caller to append, and
 // SetLength then completes the frame.
 func AppendHeader(dst []byte, frameType Type, streamID, frameID uint64) []byte {
-	return appendHeader(dst, frameType, flagFin, streamID, frameID)
-}
-
-func appendHeader(dst []byte, frameType Type, flags uint32, streamID, frameID uint64) []byte {
 	// The FRAME-LENGTH is only known once the rest is there, which SetLength is for.
 	dst = append(dst, 0, 0, 0, 0)
 	dst = append(dst, byte(frameType))
-	dst = binary.BigEndian.AppendUint32(dst, flags)
+	dst = binary.BigEndian.AppendUint32(dst, flagFin)
 	dst = varint.AppendUvarint(dst, streamID)
 
 	return varint.AppendUvarint(dst, frameID)

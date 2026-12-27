@@ -58,32 +58,3 @@ func TestFrameReadFin(t *testing.T) {
 		})
 	}
 }
-
-func TestFrameEncodeFin(t *testing.T) {
-	testCases := []struct {
-		name     string
-		have     uint32
-		expected error
-	}{
-		{"ShouldAcceptFin", flagFin, nil},
-		{"ShouldAcceptAbortWithFin", flagFin | flagAbort, nil},
-		{"ShouldRefuseFragment", 0, ErrFragmented},
-		{"ShouldRefuseAbortWithoutFin", flagAbort, ErrAbortWithoutFin},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			f := NewFrame()
-
-			f.Type = TypeAgentAck
-			f.Flags = tc.have
-
-			var buf bytes.Buffer
-
-			_, err := f.Encode(&buf)
-
-			assert.ErrorIs(t, err, tc.expected)
-			assert.Equal(t, tc.expected != nil, buf.Len() == 0)
-		})
-	}
-}

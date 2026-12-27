@@ -19,11 +19,6 @@ import (
 	"github.com/go-spop/spop/internal/frame"
 )
 
-// minFrameSize is the least that an agent can agree to. Section 3.2: "The maximum size
-// supported by peers for a frame must be greater than or equal to 256 bytes." With
-// less, not even the frame to disconnect with could be sent.
-const minFrameSize = 256
-
 // Client is the HAProxy side of one connection to an agent. It sends one frame at a
 // time and waits for the answer.
 type Client struct {
@@ -56,16 +51,16 @@ func NewClient(conn net.Conn, options ...Option) *Client {
 func (c *Client) Hello() error {
 	list := spop.NewKV()
 
-	list.Add("supported-versions", c.hello.versions)
-	list.Add("max-frame-size", c.hello.maxFrameSize)
-	list.Add("capabilities", c.hello.capabilities)
+	list.Add(frame.KeySupportedVersions, c.hello.versions)
+	list.Add(frame.KeyMaxFrameSize, c.hello.maxFrameSize)
+	list.Add(frame.KeyCapabilities, c.hello.capabilities)
 
 	if c.hello.engineID != "" {
-		list.Add("engine-id", c.hello.engineID)
+		list.Add(frame.KeyEngineID, c.hello.engineID)
 	}
 
 	if c.hello.healthcheck {
-		list.Add("healthcheck", true)
+		list.Add(frame.KeyHealthcheck, true)
 	}
 
 	if err := c.send(frame.TypeHAProxyHello, 0, 0, list); err != nil {
@@ -95,13 +90,13 @@ func (c *Client) Hello() error {
 // 3.2.5 on the size: "It must be lower or equal to the value in the HAPROXY-HELLO
 // frame. This value will be used for all subsequent frames". It is an UINT32.
 func (c *Client) agree(list *spop.KV) error {
-	version, _ := list.Get("version")
+	version, _ := list.Get(frame.KeyVersion)
 
 	if text, ok := version.Text(); !ok || !c.offers(text) {
 		return fmt.Errorf("%w: it is %s %q, and %q was offered", ErrVersion, version.Kind(), version, c.hello.versions)
 	}
 
-	value, _ := list.Get("max-frame-size")
+	value, _ := list.Get(frame.KeyMaxFrameSize)
 
 	number, ok := value.Uint()
 	if !ok || number > math.MaxUint32 || (value.Kind() != spop.KindUint32 && !c.hello.anyInteger) {
@@ -110,8 +105,8 @@ func (c *Client) agree(list *spop.KV) error {
 
 	size := uint32(number)
 
-	if size < minFrameSize || size > c.hello.maxFrameSize {
-		return fmt.Errorf("%w: it is %d, which is not from %d to the %d that was offered", ErrMaxFrameSize, size, minFrameSize, c.hello.maxFrameSize)
+	if size < frame.MinFrameSize || size > c.hello.maxFrameSize {
+		return fmt.Errorf("%w: it is %d, which is not from %d to the %d that was offered", ErrMaxFrameSize, size, frame.MinFrameSize, c.hello.maxFrameSize)
 	}
 
 	c.maxFrameSize = size
@@ -256,8 +251,8 @@ func (c *Client) Send(streamID, frameID uint64, messages spop.Messages) (spop.Ac
 func (c *Client) Disconnect() error {
 	list := spop.NewKV()
 
-	list.Add("status-code", uint32(0))
-	list.Add("message", "normal")
+	list.Add(frame.KeyStatusCode, uint32(0))
+	list.Add(frame.KeyMessage, "normal")
 
 	if err := c.send(frame.TypeHAProxyDisconnect, 0, 0, list); err != nil {
 		return err

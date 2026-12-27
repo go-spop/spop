@@ -18,7 +18,7 @@ import (
 // MaxFrameSize. Once a maximum has been negotiated with the peer, or the
 // direction the frame must have come from is known, use ReadLimit.
 func (f *Frame) Read(src io.Reader) error {
-	return f.ReadLimit(src, MaxFrameSize, nil)
+	return f.ReadLimit(src, MaxFrameSize, FromEither)
 }
 
 // ReadLimit reads a frame, rejecting any whose declared length is above
@@ -26,14 +26,12 @@ func (f *Frame) Read(src io.Reader) error {
 // HAProxy and agents during the HELLO handshake." MaxFrameSize still applies as
 // an absolute ceiling, so a limit above it is capped rather than trusted.
 //
-// accept bounds the FRAME-TYPEs this read will take, and is checked against the
-// header before any body is allocated; FromHAProxy and FromAgent are the two
-// sets worth passing. A nil accept takes every type this package knows, which is
-// what Read does.
+// from is the side that the frame must come from, which is checked against the
+// header before any body is allocated.
 //
 // The payload is not decoded. It is in a buffer of the frame, which the next read
 // into the same frame uses again.
-func (f *Frame) ReadLimit(src io.Reader, limit uint32, accept []Type) error {
+func (f *Frame) ReadLimit(src io.Reader, limit uint32, from Direction) error {
 	limit = min(limit, MaxFrameSize)
 
 	var header [frameLengthPrefix + 1]byte
@@ -59,7 +57,7 @@ func (f *Frame) ReadLimit(src io.Reader, limit uint32, accept []Type) error {
 
 	// Same reason, one step further: a type this reader will not act on costs
 	// nothing beyond the header it has already read.
-	if !acceptsType(accept, f.Type) {
+	if !from.sends(f.Type) {
 		return fmt.Errorf("%w: unexpected frame type %d from this peer", ErrInvalid, f.Type)
 	}
 
@@ -78,12 +76,12 @@ func (f *Frame) ReadLimit(src io.Reader, limit uint32, accept []Type) error {
 		return fmt.Errorf("error read frame, %w", err)
 	}
 
-	f.Flags = binary.BigEndian.Uint32(f.buf[0:4])
+	flags := binary.BigEndian.Uint32(f.buf[0:4])
 	buf := f.buf[4:]
 
 	// Refused before the payload is handed out: a fragment can end between two
 	// messages, and would then pass for a NOTIFY that has all of them.
-	if !f.IsFin() {
+	if flags&flagFin == 0 {
 		return ErrFragmented
 	}
 
@@ -104,15 +102,4 @@ func (f *Frame) ReadLimit(src io.Reader, limit uint32, accept []Type) error {
 	f.Payload = buf[n:]
 
 	return nil
-}
-
-// acceptsType reports whether t is in accept. A nil accept is "no restriction"
-// rather than "nothing": the sets are a caller's declaration of what it can act
-// on, and a caller that declares nothing has not asked to be restricted.
-func acceptsType(accept []Type, t Type) bool {
-	if accept == nil {
-		return true
-	}
-
-	return slices.Contains(accept, t)
 }
