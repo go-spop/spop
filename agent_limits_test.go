@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/go-spop/spop/internal/frame"
+	"github.com/go-spop/spop/internal/logtest"
 )
 
 func TestAgentMaxInFlightReachesTheWorker(t *testing.T) {
@@ -122,6 +123,46 @@ func TestAgentShutdownWakesServeWaitingForAConnectionSlot(t *testing.T) {
 		require.ErrorIs(t, err, ErrShutdown)
 	case <-time.After(5 * time.Second):
 		require.FailNow(t, "Serve never returned after the shutdown")
+	}
+}
+
+func TestAgentDoesNotLogAPeerThatLeavesBetweenFrames(t *testing.T) {
+	testCases := []struct {
+		name string
+		have int
+	}{
+		{"ShouldNotLogClose", -1},
+		{"ShouldNotLogReset", 0},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var log logtest.Recorder
+
+			a := NewAgent(noopHandler, WithLogger(log.Logger()))
+
+			addr, _ := serveOnAnEphemeralPort(t, a)
+
+			conn, _ := dialAndHandshake(t, addr)
+
+			tcp, ok := conn.(*net.TCPConn)
+			require.True(t, ok)
+			require.NoError(t, tcp.SetLinger(tc.have))
+			require.NoError(t, tcp.Close())
+
+			assert.Eventually(t, func() bool {
+				a.mu.Lock()
+				defer a.mu.Unlock()
+
+				return len(a.conns) == 0
+			}, 5*time.Second, 5*time.Millisecond)
+
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			require.NoError(t, a.Shutdown(ctx))
+			assert.Empty(t, log.Lines())
+		})
 	}
 }
 
