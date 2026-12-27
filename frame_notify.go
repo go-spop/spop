@@ -17,23 +17,17 @@ import (
 
 // processNotify answers the NOTIFY of that stream and frame.
 func (w *worker) processNotify(streamID, frameID uint64, messages Messages) {
-	defer w.inflight.Done()
+	defer w.requests.finish()
 
-	defer func() {
-		// In this order, so that idleExpired sees one or the other.
-		w.touch()
-		w.owed.Add(-1)
-	}()
+	// Before the request is no longer pending, so that idleExpired sees one or the
+	// other.
+	defer w.touch()
 
-	// Not dispatching it is the same policy as for a NOTIFY that arrives after the
-	// drain starts. If the connection ended, there is nobody to answer.
-	if !w.acquireSlot() {
+	if !w.requests.acquire() {
 		return
 	}
 
-	// Released once the handler has returned and its ACK is with the writer, which
-	// has a handler wait if the peer doesn't read what it is sent.
-	defer w.releaseSlot()
+	defer w.requests.release()
 
 	req := &Request{
 		EngineID: w.engineID,
