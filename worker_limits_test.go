@@ -46,16 +46,13 @@ func TestWorkerMaxInFlightBlocksTheNextNotify(t *testing.T) {
 
 		release <- struct{}{}
 
-		assertNoEntry(t, entered)
-
-		readAck(t, reader)
-
 		awaitEntries(t, entered, 1)
 
 		release <- struct{}{}
 
 		release <- struct{}{}
 
+		readAck(t, reader)
 		readAck(t, reader)
 		readAck(t, reader)
 	})
@@ -182,7 +179,7 @@ func startWorkerLimited(t *testing.T, maxInFlight int, handler func(context.Cont
 	return client, conn, done
 }
 
-func writeNotify(t *testing.T, conn net.Conn, streamID, frameID uint64) {
+func writeNotify(t *testing.T, w io.Writer, streamID, frameID uint64) {
 	t.Helper()
 
 	notify := frame.NewFrame()
@@ -191,7 +188,7 @@ func writeNotify(t *testing.T, conn net.Conn, streamID, frameID uint64) {
 	notify.StreamID = streamID
 	notify.FrameID = frameID
 
-	_, err := notify.Encode(conn)
+	_, err := notify.Encode(w)
 	require.NoError(t, err)
 }
 

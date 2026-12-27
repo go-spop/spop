@@ -44,5 +44,7 @@ func (w *worker) sendAgentHello(agreed negotiated) error {
 		return fmt.Errorf("marshaling error: %w", err)
 	}
 
+	// Not through the writer, which has nothing to write before this: the handshake is
+	// over when the frame is written, and not when it waits for that.
 	return w.conn.WriteFrame(buf)
 }
