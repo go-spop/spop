@@ -47,21 +47,23 @@ func WithWriteTimeout(d time.Duration) Option {
 // once. Set it at or below HAProxy's own "max-waiting-frames". Zero or less
 // disables the limit.
 //
-// At the limit the connection stops dispatching, which stops it reading, which
-// is the backpressure: SPOP has no way to refuse a single NOTIFY, so slowing
-// down is the only alternative to hanging up. A NOTIFY parked behind the gate
-// keeps burning that stream's share of HAProxy's "timeout processing", so
-// setting this well below "max-waiting-frames" is choosing SPOE's on-error
-// handling over letting goroutines pile up, and should be a deliberate choice
-// rather than a surprise.
+// At the limit a NOTIFY waits for a handler to finish, which is the
+// backpressure: SPOP has no way to refuse a single NOTIFY, so slowing down is
+// the only alternative to hanging up. A NOTIFY that waits keeps burning that
+// stream's share of HAProxy's "timeout processing", so setting this well below
+// "max-waiting-frames" is choosing SPOE's on-error handling over letting
+// goroutines pile up, and should be a deliberate choice rather than a
+// surprise.
 //
-// A connection parked here stops reading its socket entirely, which has two
-// consequences beyond throughput. The peer closing its side is never noticed:
-// there is no read in flight to hit EOF, so the connection stays in the
-// agent's roster, keeps its WaitGroup count, and -- with WithMaxConnections --
-// keeps its connection slot, all until Shutdown tears it down. And
-// WithIdleTimeout does not help: a connection that has a handler running is
-// not idle, and one is running for as long as a NOTIFY sits here, so the
+// As many as may run may wait, and the connection is still read meanwhile: it
+// answers a HAPROXY-DISCONNECT and notices that the peer has gone, which also
+// tells the handlers through their context. Only when that many wait as well
+// does the connection stop reading its socket, which has two consequences
+// beyond throughput. The peer closing its side is never noticed: there is no
+// read in flight to hit EOF, so the connection stays in the agent's roster,
+// keeps its WaitGroup count, and -- with WithMaxConnections -- keeps its
+// connection slot, all until Shutdown tears it down. And WithIdleTimeout does
+// not help: a connection that has a handler running is not idle, so the
 // timeout an operator would naturally reach for to bound a stuck connection is
 // inert in exactly this state.
 func WithMaxInFlight(n int) Option {
