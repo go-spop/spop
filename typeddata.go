@@ -8,6 +8,7 @@ package spop
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"net/netip"
 
 	"github.com/go-spop/spop/internal/varint"
@@ -83,12 +84,22 @@ func decodeInteger(kind Kind, buf []byte) (Value, int, error) {
 		return Value{}, 0, ErrTruncatedVarint
 	}
 
-	// The type names the width the peer meant, so what does not fit is cut to it.
 	switch kind {
+	// A negative one is sent as its 64 bits by HAProxy, and as its 32 bits by
+	// others, which is the same number. Anything else that needs more than 32 bits
+	// is no INT32, and to cut it would give the handler another number.
 	case KindInt32:
+		if signed := int64(i); i > math.MaxUint32 && (signed >= 0 || signed < math.MinInt32) { //nolint:gosec
+			return Value{}, 0, fmt.Errorf("%w: %d as INT32", ErrIntegerRange, i)
+		}
+
 		return ValueOf(int32(i)), n, nil //nolint:gosec
 	case KindUint32:
-		return ValueOf(uint32(i)), n, nil //nolint:gosec
+		if i > math.MaxUint32 {
+			return Value{}, 0, fmt.Errorf("%w: %d as UINT32", ErrIntegerRange, i)
+		}
+
+		return ValueOf(uint32(i)), n, nil
 	case KindInt64:
 		return ValueOf(int64(i)), n, nil //nolint:gosec
 	default:
