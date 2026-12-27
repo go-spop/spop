@@ -50,6 +50,6 @@ var ErrDecodingBufferTooSmall = errors.New("decoding buffer too small")
 // ErrTruncatedVarint reports a varint whose continuation bytes are missing..
 var ErrTruncatedVarint = errors.New("truncated varint")
 
-// ErrInvalidIP describes a [net.IP] that is neither of the two widths section 3.1
-// gives a type to: IN_ADDR's 4 bytes and IN_ADDR6's 16.
-var ErrInvalidIP = errors.New("net.IP is neither a 4-byte nor a 16-byte address")
+// ErrInvalidAddr reports the zero [netip.Addr], which is neither of the two addresses
+// that section 3.1 has a type for.
+var ErrInvalidAddr = errors.New("the address is neither IPv4 nor IPv6")

@@ -14,6 +14,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -227,8 +228,8 @@ func TestValuesFromAgent(t *testing.T) {
 		{"ShouldSetUint32", uint32(math.MaxUint32), []string{"4294967295"}},
 		{"ShouldSetInt64", int64(math.MinInt64), []string{"-9223372036854775808"}},
 		{"ShouldWrapUint64", uint64(math.MaxUint64), []string{"-1"}},
-		{"ShouldSetIPv4", net.ParseIP("192.0.2.1"), []string{"192.0.2.1"}},
-		{"ShouldSetIPv6", net.ParseIP("2001:db8::1"), []string{"2001:db8::1"}},
+		{"ShouldSetIPv4", netip.MustParseAddr("192.0.2.1"), []string{"192.0.2.1"}},
+		{"ShouldSetIPv6", netip.MustParseAddr("2001:db8::1"), []string{"2001:db8::1"}},
 		{"ShouldUnsetWithNil", nil, nil},
 		{"ShouldEscapeLineBreaks", "a\r\nInjected: 1", []string{"a%0D%0AInjected: 1"}},
 	}
@@ -287,7 +288,7 @@ func TestValuesFromHAProxy(t *testing.T) {
 		assert.Equal(t, "GET", actual["method"])
 		assert.Equal(t, "/a?b=c", actual["path"])
 		assert.Equal(t, false, actual["ssl"])
-		assert.Equal(t, net.IPv4(127, 0, 0, 1).To4(), actual["src"])
+		assert.Equal(t, netip.MustParseAddr("127.0.0.1"), actual["src"])
 		assert.IsType(t, int64(0), actual["port"])
 		assert.IsType(t, []byte(nil), actual["headers"])
 		assert.Contains(t, actual, "absent")

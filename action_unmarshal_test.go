@@ -5,7 +5,7 @@
 package spop
 
 import (
-	"net"
+	"net/netip"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -79,7 +79,7 @@ func TestUnmarshalRoundTripsMarshal(t *testing.T) {
 		{"ShouldRoundTripSetVar", Actions{NewSetVar(ScopeSession, "ip_score", uint32(42))}},
 		{"ShouldRoundTripStringValue", Actions{NewSetVar(ScopeRequest, "name", "the quick brown fox")}},
 		{"ShouldRoundTripBinaryValue", Actions{NewSetVar(ScopeResponse, "blob", []byte{1, 2, 3})}},
-		{"ShouldRoundTripIPv4Value", Actions{NewSetVar(ScopeSession, "client", net.IP{192, 0, 2, 1})}},
+		{"ShouldRoundTripIPv4Value", Actions{NewSetVar(ScopeSession, "client", netip.MustParseAddr("192.0.2.1"))}},
 		{"ShouldRoundTripBooleanValue", Actions{NewSetVar(ScopeProcess, "flag", true)}},
 		{"ShouldRoundTripEmptyName", Actions{NewUnsetVar(ScopeSession, "")}},
 		{
@@ -118,9 +118,7 @@ func TestUnmarshalRoundTripsMarshal(t *testing.T) {
 			require.Len(t, actual, len(tc.have))
 
 			for i := range actual {
-				assert.Equal(t, tc.have[i].Type, actual[i].Type)
-				assert.Equal(t, tc.have[i].Scope, actual[i].Scope)
-				assert.Equal(t, tc.have[i].Name, actual[i].Name)
+				assert.Equal(t, tc.have[i], actual[i])
 			}
 		})
 	}

@@ -79,7 +79,7 @@ Without this, the agent would have to disconnect, and all other requests that wa
 - **Names of variables have a limit.** With scope and prefix, as in `txn.auth.user`, one of 64 characters or more is ignored without an error.
 - **`uint64` becomes signed,** so the largest one is -1.
 - **An argument without a value,** such as a header that isn't there, arrives as nil. Setting a variable to nil unsets it.
-- **Integers arrive as `int64`,** addresses as `net.IP`.
+- **Integers arrive as `int64`,** addresses as `netip.Addr`.
 - **`:authority` replaces `Host`** in HTTP/2 if they differ, without an error, so no rule can see that they did. In HTTP/1, a target with
   another host than `Host` is a 400, unless `option accept-unsafe-violations-in-http-request` is set.
 - **Line breaks in a variable** are encoded as `%0D%0A` by `set-header` with `%[var(…)]`.

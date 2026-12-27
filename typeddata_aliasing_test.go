@@ -6,7 +6,6 @@ package spop
 
 import (
 	"bytes"
-	"net"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -18,8 +17,6 @@ func TestDecodeDoesNotAliasItsInputBuffer(t *testing.T) {
 		name string
 		have any
 	}{
-		{"ShouldCopyIPv4", net.IP{192, 0, 2, 1}},
-		{"ShouldCopyIPv6", net.ParseIP("2001:db8::1")},
 		{"ShouldCopyBinary", []byte{1, 2, 3, 4, 5}},
 		{"ShouldCopyEmptyBinary", []byte{}},
 	}
@@ -50,7 +47,6 @@ func TestDecodeReturnsTheSameBytesItWasGiven(t *testing.T) {
 		have     any
 		expected []byte
 	}{
-		{"ShouldReturnIPv4", net.IP{192, 0, 2, 1}, []byte{192, 0, 2, 1}},
 		{"ShouldReturnBinary", []byte{1, 2, 3, 4, 5}, []byte{1, 2, 3, 4, 5}},
 		{"ShouldReturnEmptyBinary", []byte{}, []byte{}},
 	}
@@ -73,15 +69,8 @@ func TestDecodeReturnsTheSameBytesItWasGiven(t *testing.T) {
 func decodedBytes(t *testing.T, v any) []byte {
 	t.Helper()
 
-	switch value := v.(type) {
-	case net.IP:
-		return value
+	value, ok := v.([]byte)
+	require.Truef(t, ok, "expected a []byte, got %T", v)
 
-	case []byte:
-		return value
-	}
-
-	require.Failf(t, "unexpected type", "expected a net.IP or a []byte, got %T", v)
-
-	return nil
+	return value
 }

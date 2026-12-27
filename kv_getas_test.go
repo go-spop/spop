@@ -5,7 +5,7 @@
 package spop
 
 import (
-	"net"
+	"net/netip"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,8 +20,8 @@ func TestKVGetAs(t *testing.T) {
 	t.Run("ShouldReturnUInt64", func(t *testing.T) { assertGetAs(t, uint64(1)) })
 	t.Run("ShouldReturnString", func(t *testing.T) { assertGetAs(t, "/path") })
 	t.Run("ShouldReturnBinary", func(t *testing.T) { assertGetAs(t, []byte{1, 2}) })
-	t.Run("ShouldReturnIPv4", func(t *testing.T) { assertGetAs(t, net.IP{192, 0, 2, 1}) })
-	t.Run("ShouldReturnIPv6", func(t *testing.T) { assertGetAs(t, net.ParseIP("2001:db8::1")) })
+	t.Run("ShouldReturnIPv4", func(t *testing.T) { assertGetAs(t, netip.MustParseAddr("192.0.2.1")) })
+	t.Run("ShouldReturnIPv6", func(t *testing.T) { assertGetAs(t, netip.MustParseAddr("2001:db8::1")) })
 }
 
 func TestKVGetAsErrors(t *testing.T) {
