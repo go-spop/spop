@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"time"
 
 	"github.com/go-spop/spop"
 	"github.com/go-spop/spop/headers"
@@ -127,9 +128,13 @@ func Example_clientRequestHeaders() {
 	}
 	defer conn.Close()
 
+	// As HAProxy has a "timeout processing".
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
 	// This takes the place of HAProxy.
 	haproxy := spoptest.NewClient(conn)
-	if err := haproxy.Hello(); err != nil {
+	if err := haproxy.Hello(ctx); err != nil {
 		fmt.Println(err)
 
 		return
@@ -154,7 +159,7 @@ func Example_clientRequestHeaders() {
 		check.Args.Add("path", "/")
 		check.Args.Add("headers", data)
 
-		actions, err := haproxy.Send(1, 1, messages)
+		actions, err := haproxy.Send(ctx, 1, 1, messages)
 		if err != nil {
 			fmt.Println(err)
 

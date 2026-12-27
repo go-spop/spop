@@ -101,29 +101,48 @@ func TestPeers(t *testing.T) {
 			for name, refused := range tc.refused {
 				t.Run("ShouldNotStartWithout/"+name, func(t *testing.T) {
 					c, _ := dialPeer(t, address, refused.options...)
-					assert.ErrorIs(t, c.Hello(), refused.err)
+					assert.ErrorIs(t, c.Hello(t.Context()), refused.err)
 				})
 			}
 
 			t.Run("ShouldAnswerHealthCheck", func(t *testing.T) {
 				options := append([]spoptest.Option{spoptest.WithHealthcheck()}, tc.have...)
-				c, conn := dialPeer(t, address, options...)
-				require.NoError(t, c.Hello())
+				_, conn := dialPeer(t, address)
+				reader, writer := io.Pipe()
+				ended := make(chan error, 1)
 
-				_, err := io.ReadAll(conn)
-				assert.NoError(t, err)
+				go func() {
+					buf := make([]byte, 4096)
+
+					for {
+						n, err := conn.Read(buf)
+						_, _ = writer.Write(buf[:n])
+
+						if err != nil {
+							ended <- err
+
+							return
+						}
+					}
+				}()
+
+				c := spoptest.NewClient(&readerConn{Conn: conn, reader: reader}, options...)
+				require.NoError(t, c.Hello(t.Context()))
+				require.NoError(t, reader.Close())
+
+				assert.Equal(t, io.EOF, <-ended)
 			})
 
 			for name, have := range values {
 				t.Run("ShouldReturnValue/"+name, func(t *testing.T) {
 					c, _ := dialPeer(t, address, tc.have...)
-					require.NoError(t, c.Hello())
+					require.NoError(t, c.Hello(t.Context()))
 
 					var messages spop.Messages
 
 					messages.Add("echo").Args.Add("v", frametest.Value(have))
 
-					actions, err := c.Send(7, 3, messages)
+					actions, err := c.Send(t.Context(), 7, 3, messages)
 
 					expected, differs := tc.expected[name]
 					if !differs {
@@ -143,22 +162,22 @@ func TestPeers(t *testing.T) {
 
 			t.Run("ShouldAnswerMessagesOfOneName", func(t *testing.T) {
 				c, _ := dialPeer(t, address, tc.have...)
-				require.NoError(t, c.Hello())
+				require.NoError(t, c.Hello(t.Context()))
 
 				var messages spop.Messages
 
 				messages.Add("echo").Args.Add("a", "1")
 				messages.Add("echo").Args.Add("b", "2")
 
-				actions, err := c.Send(1, 1, messages)
+				actions, err := c.Send(t.Context(), 1, 1, messages)
 				require.NoError(t, err)
 				assert.Equal(t, tc.messages, actions)
 			})
 
 			t.Run("ShouldDisconnect", func(t *testing.T) {
 				c, _ := dialPeer(t, address, tc.have...)
-				require.NoError(t, c.Hello())
-				assert.ErrorIs(t, c.Disconnect(), tc.disconnect)
+				require.NoError(t, c.Hello(t.Context()))
+				assert.ErrorIs(t, c.Disconnect(t.Context()), tc.disconnect)
 			})
 		})
 	}
@@ -215,4 +234,14 @@ func dialPeer(t *testing.T, address string, options ...spoptest.Option) (*spopte
 	require.NoError(t, conn.SetDeadline(time.Now().Add(time.Second)))
 
 	return spoptest.NewClient(conn, options...), conn
+}
+
+type readerConn struct {
+	net.Conn
+
+	reader io.Reader
+}
+
+func (c *readerConn) Read(buf []byte) (int, error) {
+	return c.reader.Read(buf)
 }
