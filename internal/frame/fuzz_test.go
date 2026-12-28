@@ -15,7 +15,7 @@ import (
 )
 
 func FuzzRead(f *testing.F) {
-	fixtures, err := filepath.Glob(filepath.Join("testdata", "haproxy", "*", "*.bin"))
+	fixtures, err := filepath.Glob(filepath.Join("..", "..", "test", "fixtures", "haproxy", "*", "*.bin"))
 	require.NoError(f, err)
 	require.NotEmpty(f, fixtures)
 
