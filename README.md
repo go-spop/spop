@@ -4,14 +4,14 @@ SPDX-FileCopyrightText: 2026 The go-spop Maintainers
 SPDX-License-Identifier: MIT
 -->
 
-# HAProxy SPOP Library
+# Stream Processing Offload Protocol (SPOP)
 
-<p>
+<p align="center">
   <a href="https://pkg.go.dev/github.com/go-spop/spop"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/go-reference-blue.svg?logo=go&logoColor=%2300add8&mode=dark&size=sm&variant=outline"><img alt="Go Reference" src="https://shieldcn.dev/badge/go-reference-blue.svg?logo=go&logoColor=%2300add8&mode=light&size=sm&variant=outline"></picture></a>
-  <a href="docs/interop/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/haproxy-2.8%20to%203.5-blue.svg?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBkPSJNMTIgMEMxNC41IDEuOCAxOCAyLjIgMjIgMS40QzIzLjUgOCAyMyAxMyAyMSAxNi41QzE5IDIwIDE2IDIyLjMgMTIgMjRDOCAyMi4zIDUgMjAgMyAxNi41QzEgMTMgLjUgOCAyIDEuNEM2IDIuMiA5LjUgMS44IDEyIDBaTTYgMTFMNC4yIDEzTDEwLjIgMTguNUwyMCA4LjVMMTggNi41TDEwLjEgMTQuNVoiLz48L3N2Zz4%3D&logoColor=%237a4fd6&mode=dark&size=sm&variant=outline"><img alt="HAProxy" src="https://shieldcn.dev/badge/haproxy-2.8%20to%203.5-blue.svg?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbC1ydWxlPSJldmVub2RkIj48cGF0aCBkPSJNMTIgMEMxNC41IDEuOCAxOCAyLjIgMjIgMS40QzIzLjUgOCAyMyAxMyAyMSAxNi41QzE5IDIwIDE2IDIyLjMgMTIgMjRDOCAyMi4zIDUgMjAgMyAxNi41QzEgMTMgLjUgOCAyIDEuNEM2IDIuMiA5LjUgMS44IDEyIDBaTTYgMTFMNC4yIDEzTDEwLjIgMTguNUwyMCA4LjVMMTggNi41TDEwLjEgMTQuNVoiLz48L3N2Zz4%3D&logoColor=%237a4fd6&mode=light&size=sm&variant=outline"></picture></a>
   <a href="https://github.com/go-spop/spop/actions/workflows/go.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Factions%2Fworkflow%2Fstatus%2Fgo-spop%2Fspop%2Fgo.yml.json%3Fbranch%3Dmaster&query=%24.message&label=build&logo=githubactions&logoColor=%232088ff&mode=dark&size=sm&variant=outline"><img alt="Build" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Factions%2Fworkflow%2Fstatus%2Fgo-spop%2Fspop%2Fgo.yml.json%3Fbranch%3Dmaster&query=%24.message&label=build&logo=githubactions&logoColor=%232088ff&mode=light&size=sm&variant=outline"></picture></a>
   <a href="https://github.com/go-spop/spop/tags"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Fv%2Ftag%2Fgo-spop%2Fspop.json%3Fsort%3Dsemver&query=%24.message&label=tag&logo=github&logoColor=%23ffffff&mode=dark&size=sm&variant=outline"><img alt="GitHub Tag" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Fv%2Ftag%2Fgo-spop%2Fspop.json%3Fsort%3Dsemver&query=%24.message&label=tag&logo=github&logoColor=%23181717&mode=light&size=sm&variant=outline"></picture></a>
   <a href="https://github.com/go-spop/spop/blob/master/go.mod"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Fgo-mod%2Fgo-version%2Fgo-spop%2Fspop.json&query=%24.message&label=go&logo=go&logoColor=%2300add8&mode=dark&size=sm&variant=outline"><img alt="Go Version" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fgithub%2Fgo-mod%2Fgo-version%2Fgo-spop%2Fspop.json&query=%24.message&label=go&logo=go&logoColor=%2300add8&mode=light&size=sm&variant=outline"></picture></a>
+  <a href="https://codecov.io/gh/go-spop/spop"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fcodecov%2Fc%2Fgithub%2Fgo-spop%2Fspop.json&query=%24.message&label=coverage&logo=codecov&logoColor=%23f01f7a&mode=dark&size=sm&variant=outline"><img alt="Codecov" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fcodecov%2Fc%2Fgithub%2Fgo-spop%2Fspop.json&query=%24.message&label=coverage&logo=codecov&logoColor=%23f01f7a&mode=light&size=sm&variant=outline"></picture></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/go-spop/spop"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fossf-scorecard%2Fgithub.com%2Fgo-spop%2Fspop.json&query=%24.message&label=openssf%20scorecard&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMzAgMjMwIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGQ9Ik0xMTgsMiAxMzIsMiAxNDUsNyAxNTYsMTcgMTYzLDM0IDE2MSw1MiAxNDUsNzcgMTM0LDEwNCAxMjksMTIzIDEzNCwxMjUgMTQ2LDEzOSAxNTksMTQxIDE2MywxMzYgMTY2LDEzNiAxODEsMTQ4IDE5NCwxNTMgMjEyLDE1MyAyMTYsMTUxIDIyMSwxNTMgMjI3LDE4NyAyMjUsMjI5IDI3LDIyOSAyNywyMjQgMzUsMjE2IDI0LDE5NCAyNCwxODUgMjcsMTc5IDU0LDE1MCA3MCwxMzkgODMsMTM0IDg2LDEyNSA5OCwxMTggMTAyLDEwNyAxMjAsNzggMTEyLDc1IDg2LDgyIDYxLDgyIDU2LDc4IDU2LDc1IDYzLDY2IDg4LDQ0IDg4LDMxIDk1LDE2IDEwNSw3IDExOCwyWiIvPjwvc3ZnPg%3D%3D&logoColor=%238fb8d8&mode=dark&size=sm&variant=outline"><img alt="OpenSSF Scorecard" src="https://shieldcn.dev/badge/dynamic/json.svg?url=https%3A%2F%2Fimg.shields.io%2Fossf-scorecard%2Fgithub.com%2Fgo-spop%2Fspop.json&query=%24.message&label=openssf%20scorecard&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMzAgMjMwIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxwYXRoIGQ9Ik0xMTgsMiAxMzIsMiAxNDUsNyAxNTYsMTcgMTYzLDM0IDE2MSw1MiAxNDUsNzcgMTM0LDEwNCAxMjksMTIzIDEzNCwxMjUgMTQ2LDEzOSAxNTksMTQxIDE2MywxMzYgMTY2LDEzNiAxODEsMTQ4IDE5NCwxNTMgMjEyLDE1MyAyMTYsMTUxIDIyMSwxNTMgMjI3LDE4NyAyMjUsMjI5IDI3LDIyOSAyNywyMjQgMzUsMjE2IDI0LDE5NCAyNCwxODUgMjcsMTc5IDU0LDE1MCA3MCwxMzkgODMsMTM0IDg2LDEyNSA5OCwxMTggMTAyLDEwNyAxMjAsNzggMTEyLDc1IDg2LDgyIDYxLDgyIDU2LDc4IDU2LDc1IDYzLDY2IDg4LDQ0IDg4LDMxIDk1LDE2IDEwNSw3IDExOCwyWiIvPjwvc3ZnPg%3D%3D&logoColor=%230f3b63&mode=light&size=sm&variant=outline"></picture></a>
   <a href="https://github.com/go-spop/spop/blob/master/LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/go-spop/spop/license.svg?logo=opensourceinitiative&logoColor=%233da639&mode=dark&size=sm&variant=outline"><img alt="License" src="https://shieldcn.dev/github/go-spop/spop/license.svg?logo=opensourceinitiative&logoColor=%233da639&mode=light&size=sm&variant=outline"></picture></a>
 </p>
@@ -20,21 +20,22 @@ SPDX-License-Identifier: MIT
   <img src=".github/assets/gopher.svg" alt="A Go gopher in a doorman's cap in front of a shield, holding a green sign with a tick and raising a hand to stop" width="280">
 </p>
 
-This library is for agents that HAProxy asks about its traffic. HAProxy sends what it knows about a request or a
-connection, and the agent answers with variables that the rules of HAProxy can use: to allow or deny, to redirect, or to
-change headers. The protocol is SPOP, the Stream Processing Offload Protocol, and is part of the
+A library for agents that HAProxy asks about its traffic. HAProxy sends what it knows about a request or a connection,
+and the agent answers with variables that the rules of HAProxy can use: to allow or deny, to redirect, or to change
+headers. The protocol is SPOP, and is part of the
 [SPOE specification](https://www.haproxy.org/download/3.4/doc/SPOE.txt).
 
-It is made with authentication in mind, and tested as an authentication service with
-[six versions of HAProxy](docs/interop/README.md).
+It is made with authentication in mind, and has no dependencies outside the standard library, apart from testify in its
+tests. It began as a fork of [negasus/haproxy-spoe-go](https://github.com/negasus/haproxy-spoe-go) by Andrew Privalov.
+
+## Installation
 
 ```shell
 go get github.com/go-spop/spop
 ```
 
-## Go Version Support
-
-This library needs **go 1.27** or newer, as the `go.mod` says.
+The API may change until v1.0.0: before then a minor version, such as v0.2.0, may have breaking changes, and a patch
+version has none.
 
 ## Usage
 
@@ -86,45 +87,54 @@ mux.Message("check-response", checkResponse)
 a := spop.NewAgent(mux.Handle)
 ```
 
-`Shutdown` stops it without losing the questions that wait for an answer. See the
-[package documentation](https://pkg.go.dev/github.com/go-spop/spop) for that, and for the limits and timeouts.
+`Shutdown` stops it without losing the questions that wait for an answer.
 
-## Authentication
+## Documentation
 
-[examples/auth](examples/auth) is a complete service with its configuration for HAProxy, and the
-[instructions](docs/interop/README.md#try-it-by-hand) to try it. The package documentation has an example for each
-direction, with a configuration to go with it:
+The official documentation of this library is its
+[Go package documentation](https://pkg.go.dev/github.com/go-spop/spop). This README is only an overview.
+`go doc -all github.com/go-spop/spop` prints that of the version which a project uses.
 
-| Direction                             | Example                                                                                                         | In HAProxy                            | Needs HAProxy |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------- |
+### Examples
+
+[examples/auth](examples/auth) is a complete authentication service with its configuration for HAProxy, and the
+[instructions](test/interop/haproxy/README.md#try-it-by-hand) to try it. The package documentation has an example for
+each direction, with a configuration to go with it:
+
+| Direction                             | Example                                                                                                   | In HAProxy                            | Needs HAProxy |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------- |
 | Headers that the client sent          | [ClientRequestHeaders](https://pkg.go.dev/github.com/go-spop/spop#example-package-ClientRequestHeaders)   | `headers=req.hdrs_bin`                | 2.8           |
 | Headers of the response to the client | [ClientResponseHeaders](https://pkg.go.dev/github.com/go-spop/spop#example-package-ClientResponseHeaders) | `http-after-response add-headers-bin` | 3.4           |
 | Headers of the request to the backend | [ServerRequestHeaders](https://pkg.go.dev/github.com/go-spop/spop#example-package-ServerRequestHeaders)   | `http-request set-headers-bin`        | 3.4           |
 
+## Interoperability
+
+The agent is tested as an authentication service with six versions of HAProxy, from 2.8 to 3.5, and the client of
+package `spoptest` with agents made with four other libraries. The
+[interoperability documentation](test/interop/README.md) has the results, and what to know about each.
+
+## Security
+
 > [!WARNING]
 > HAProxy lets requests through when an agent is down, slow, or fails, unless its configuration denies what the agent
-> hasn't allowed. [Read this first](docs/interop/haproxy.md#before-you-start).
-
-### Requests That Can Be Read in Two Ways
+> hasn't allowed. [Read this first](test/interop/haproxy/README.md#before-you-start).
 
 If the agent and the backend don't read a request in the same way, a client can have one checked and another one served.
-The configurations of the examples don't let these through, and tests with HAProxy make sure of it:
+The configurations of the examples reject such requests, and the
+[package documentation](https://pkg.go.dev/github.com/go-spop/spop#hdr-Requests_that_can_be_read_in_two_ways) lists
+them.
 
-| Request                                                                     | Result                         | By      |
-| --------------------------------------------------------------------------- | ------------------------------ | ------- |
-| `Host` that is missing, unknown or has another port                         | 400 or 421                     | Rule    |
-| `Host` of another site than the TLS connection is for                       | 421                            | Rule    |
-| Two that differ, a user, a list, or a path in `Host`                        | 400                            | HAProxy |
-| HTTP/1 target with another host than `Host`                                 | 400                            | HAProxy |
-| `:authority` that differs from `Host`                                       | `:authority` is used for both  | HAProxy |
-| `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `X-Original-URL` from the client | Removed, some set by HAProxy   | Rule    |
-| `Remote-*` from the client                                                  | Removed, then set by the agent | Rule    |
-| `Remote_User`, which some backends read as `Remote-User`                    | 400                            | Rule    |
-| `Connection: Remote-User`, which makes some backends remove it              | 400                            | Rule    |
-| `/../`, `//`, `\` and their encoded forms in the path                       | 400                            | Rule    |
+## Go Version Support Policy
 
-They ask the agent with `send-spoe-group`, after these rules. A message with `event on-frontend-http-request` would be
-sent before them.
+This library officially supports only the latest minor version of go. Older versions of go are not supported and are not
+tested. This rule applies at the time of a published release.
+
+This library is intended to be used with [Go Toolchains](https://go.dev/doc/toolchain) as indicated by the `toolchain`
+directive in the `go.mod`. Go's own [compatibility promise](https://go.dev/doc/go1compat) usually makes upgrading the
+toolchain painless.
+
+This library handles a critical element of security in dependent projects, so we prefer security over backwards
+compatibility wherever the two conflict.
 
 ## Feature Support
 
@@ -143,14 +153,17 @@ Legend: ✅ supported, ❌ not supported.
 | Headers of the client and the backend                                                                 |   ✅   | Package `headers`. To set those that HAProxy has no rule for needs HAProxy 3.4   |
 | Fragmentation and `async`                                                                             |   ❌   | HAProxy 3.1 removed both                                                         |
 
-## Interoperability
+## Development
 
-[docs/interop](docs/interop/README.md) has the results for each version of HAProxy, from 2.8 to 3.5, what to know about
-them, and how other SPOP libraries compare. It also says how to run the tests.
+- `scripts/lint.sh` runs the linters.
+- `test/interop/run.sh` runs the [interoperability tests](test/interop/README.md), which need Docker and Cargo.
+- `test/interop/haproxy/generate.sh` replaces the frames of HAProxy in `test/fixtures`, which the other tests replay.
+
+## License
+
+[MIT](LICENSE)
 
 ## Thanks
-
-This library began as a fork of [negasus/haproxy-spoe-go](https://github.com/negasus/haproxy-spoe-go) by Andrew Privalov.
 
 The mascot is based on the Go gopher, designed by [Renée French](https://reneefrench.blogspot.com/) and licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
