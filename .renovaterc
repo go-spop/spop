@@ -22,6 +22,7 @@
     "gomod",
     "github-actions",
     "dockerfile",
+    "docker-compose",
     "custom.regex"
   ],
   "customManagers": [
