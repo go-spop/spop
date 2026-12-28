@@ -15,7 +15,7 @@ import (
 )
 
 func TestFrameHAProxyFixtures(t *testing.T) {
-	fixtures, err := filepath.Glob(filepath.Join("testdata", "haproxy", "*", "*.bin"))
+	fixtures, err := filepath.Glob(filepath.Join("..", "..", "test", "fixtures", "haproxy", "*", "*.bin"))
 	require.NoError(t, err)
 	require.NotEmpty(t, fixtures)
 

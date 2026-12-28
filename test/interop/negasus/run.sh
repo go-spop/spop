@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+#
+# SPDX-License-Identifier: MIT
+
+# Tests the client with an agent made with negasus, a library in Go.
+#
+# Usage:
+#   run.sh [flags]   Run the tests, with any flags for go test.
+
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")"
+
+go test . -count 1 -race "$@"

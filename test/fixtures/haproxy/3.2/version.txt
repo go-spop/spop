@@ -1,0 +1,1 @@
+HAProxy version 3.2.29-421808e 2026/12/17 - https://haproxy.org/

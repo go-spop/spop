@@ -112,7 +112,7 @@ func negotiate(list *KV, frameLen, limit uint32) (negotiated, *DisconnectError) 
 // it also support all previous minor versions", and its example is that "2.0,
 // 1.5" means 2.0 and 1.0 to 1.5. A newer major version alone does not include
 // this one. Entries that do not parse are ignored rather than failing the whole
-// list, so an unrecognised future format alongside a usable version still
+// list, so an unrecognized future format alongside a usable version still
 // negotiates.
 func versionSupported(list string) bool {
 	for entry := range strings.SplitSeq(list, ",") {

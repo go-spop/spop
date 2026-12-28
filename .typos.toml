@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 The go-spop Maintainers
+#
+# SPDX-License-Identifier: MIT
+
+[default]
+locale = "en-us"
+extend-ignore-re = [
+    # reuse annotate flag
+    "--skip-unrecognised",
+    # shell shebang pattern
+    "\\(ba\\|da\\|a\\|k\\|z\\)\\?sh",
+]
+
+[files]
+ignore-hidden = false
+extend-exclude = [
+    ".git/",
+    ".claude/",
+    "graphify-out/",
+    "specs/",
+    "test/fixtures/",
+    "go.sum",
+]

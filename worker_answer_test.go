@@ -425,14 +425,6 @@ func TestWorkerAnswersWhenTheErrorPanics(t *testing.T) {
 	}
 }
 
-type brokenError struct{ err error }
-
-func (e *brokenError) Error() string { return e.err.Error() }
-
-func (e *brokenError) Unwrap() error { return e.err }
-
-func (e *brokenError) As(any) bool { return e.err != nil }
-
 func TestWorkerDisconnectsWithoutErrorVariable(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		conn, server := net.Pipe()
@@ -457,3 +449,11 @@ func TestWorkerDisconnectsWithoutErrorVariable(t *testing.T) {
 		assert.Equal(t, frame.TypeAgentDisconnect, readAgentFrame(t, reader).frameType)
 	})
 }
+
+type brokenError struct{ err error }
+
+func (e *brokenError) Error() string { return e.err.Error() }
+
+func (e *brokenError) Unwrap() error { return e.err }
+
+func (e *brokenError) As(any) bool { return e.err != nil }

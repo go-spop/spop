@@ -100,7 +100,7 @@ func TestHAProxyFixtures(t *testing.T) {
 		}},
 	}
 
-	versions, err := filepath.Glob(filepath.Join("internal", "frame", "testdata", "haproxy", "*"))
+	versions, err := filepath.Glob(filepath.Join("test", "fixtures", "haproxy", "*"))
 	require.NoError(t, err)
 	require.NotEmpty(t, versions)
 

@@ -156,7 +156,7 @@ func (kv *KV) unmarshalNB(buf []byte, count int) (int, error) {
 
 	for range count {
 		if len(buf) == 0 {
-			return readBytes, fmt.Errorf("buffer unexpectly end")
+			return readBytes, fmt.Errorf("buffer unexpectedly end")
 		}
 
 		keyLen, n = varint.Uvarint(buf)
