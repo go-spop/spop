@@ -1,0 +1,1 @@
+HAProxy version 3.5.1-22fed85 2026/12/17 - https://haproxy.org/
