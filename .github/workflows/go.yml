@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
+---
 name: 'Go'
 on:
   pull_request: {}
@@ -62,3 +63,4 @@ jobs:
       - name: 'Test'
         run: |
           go test -race -v ./...
+...

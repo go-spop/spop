@@ -32,7 +32,7 @@ func (c *Conn) RemoteAddr() net.Addr {
 }
 
 // Reader exposes the connection for the read loop, which is single-threaded per
-// connection and needs no serialisation.
+// connection and needs no serialization.
 func (c *Conn) Reader() io.Reader {
 	return c.conn
 }

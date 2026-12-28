@@ -62,7 +62,7 @@ func TestConnWriteFrameFailsWhenClosed(t *testing.T) {
 	require.Error(t, c.WriteFrame([]byte{0x01}))
 }
 
-func TestConnWriteFrameHonoursTheWriteTimeout(t *testing.T) {
+func TestConnWriteFrameHonorsTheWriteTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		client, server := net.Pipe()
 		defer client.Close()

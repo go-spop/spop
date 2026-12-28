@@ -62,7 +62,7 @@ func (e *PanicError) Unwrap() error {
 
 // errAfterDisconnect reports a frame abandoned because this connection had
 // already said goodbye. Not a failure to report to the peer: the peer has been
-// told the connection is over, and this is the agent honouring that.
+// told the connection is over, and this is the agent honoring that.
 var errAfterDisconnect = errors.New("frame not sent: the AGENT-DISCONNECT has already gone out")
 
 // errUnsendable reports a request that failed, and for which the variable for errors
