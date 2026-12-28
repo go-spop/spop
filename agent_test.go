@@ -129,8 +129,6 @@ func TestNewMaxConnections(t *testing.T) {
 	}
 }
 
-func noopHandler(context.Context, *Request) error { return nil }
-
 func TestNewLogger(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
 
@@ -150,3 +148,5 @@ func TestNewLogger(t *testing.T) {
 		})
 	}
 }
+
+func noopHandler(context.Context, *Request) error { return nil }

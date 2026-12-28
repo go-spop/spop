@@ -286,6 +286,19 @@ func TestAgentShutdownTwiceWaitsForTheListener(t *testing.T) {
 	})
 }
 
+func TestAgentServeAfterShutdown(t *testing.T) {
+	a := NewAgent(noopHandler, WithLogger(slog.New(slog.DiscardHandler)))
+
+	require.NoError(t, a.Shutdown(context.Background()))
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	defer l.Close()
+
+	require.ErrorIs(t, a.Serve(l), ErrShutdown)
+}
+
 type slowListener struct {
 	net.Listener
 
@@ -298,19 +311,6 @@ func (l *slowListener) Close() error {
 	<-l.release
 
 	return nil
-}
-
-func TestAgentServeAfterShutdown(t *testing.T) {
-	a := NewAgent(noopHandler, WithLogger(slog.New(slog.DiscardHandler)))
-
-	require.NoError(t, a.Shutdown(context.Background()))
-
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-
-	defer l.Close()
-
-	require.ErrorIs(t, a.Serve(l), ErrShutdown)
 }
 
 func readFrameType(t *testing.T, r io.Reader) frame.Type {

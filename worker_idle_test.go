@@ -204,23 +204,6 @@ func TestWorkerClosesWhenThePeerStopsSendingAndReading(t *testing.T) {
 	}
 }
 
-type stopsSending struct {
-	net.Conn
-
-	have *bytes.Buffer
-	err  error
-}
-
-func (c *stopsSending) Read(p []byte) (int, error) {
-	if c.have.Len() == 0 {
-		time.Sleep(time.Second)
-
-		return 0, c.err
-	}
-
-	return c.have.Read(p)
-}
-
 func TestWorkerDoesNotLogItsOwnClose(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		conn, server := net.Pipe()
@@ -258,4 +241,21 @@ func TestWorkerDoesNotLogItsOwnClose(t *testing.T) {
 		require.Len(t, lines, 1)
 		assert.Contains(t, lines[0], "frame write failed")
 	})
+}
+
+type stopsSending struct {
+	net.Conn
+
+	have *bytes.Buffer
+	err  error
+}
+
+func (c *stopsSending) Read(p []byte) (int, error) {
+	if c.have.Len() == 0 {
+		time.Sleep(time.Second)
+
+		return 0, c.err
+	}
+
+	return c.have.Read(p)
 }
